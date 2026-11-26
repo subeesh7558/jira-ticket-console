@@ -343,12 +343,13 @@ function renderTodo() {
     && match(q, r.key, r.vuln_id, r.ecosystem, r.package, r.version));
   view.todo = shown;
   $("title").textContent = "To Do"; $("subtitle").textContent = "Open vulnerability tickets assigned to you.";
-  const patched = rows.filter(r => r.patch === "yes").length, withMr = rows.filter(r => r.mr).length;
+  const scope = rows.filter(r => (!eco || r.ecosystem === eco) && (!pkg || r.package === pkg) && (!ver || r.version === ver));  // cards follow ecosystem/package/version
+  const patched = scope.filter(r => r.patch === "yes").length, withMr = scope.filter(r => r.mr).length;
   $("stats").replaceChildren(
-    statCard("Open tickets", rows.length, "Assigned to you", "var(--accent)"),
-    statCard("Patch ready", patched, `${rows.length - patched} still missing`, "var(--ok)"),
-    statCard("MR opened", withMr, `${rows.length - withMr} without an MR`, "var(--accent-2)"),
-    statCard("Needs attention", rows.filter(attention).length, "Merged MR or patch without MR", "var(--warn)"));
+    statCard("Open tickets", scope.length, "Assigned to you", "var(--accent)"),
+    statCard("Patch ready", patched, `${scope.length - patched} still missing`, "var(--ok)"),
+    statCard("MR opened", withMr, `${scope.length - withMr} without an MR`, "var(--accent-2)"),
+    statCard("Needs attention", scope.filter(attention).length, "Merged MR or patch without MR", "var(--warn)"));
   $("n-todo").textContent = rows.length;
   if (!shown.length) return $("content").replaceChildren(empty(rows.length ? "No matches" : "Inbox zero", rows.length ? "Try a different filter." : "No tickets in To Do."));
 
@@ -394,12 +395,13 @@ function renderDone() {
     && match(q, r.key, r.resolved_by, r.date, r.package, r.version, r.vuln_id, r.status, r.ecosystem));
   view.done = shown;
   $("title").textContent = "Done"; $("subtitle").textContent = "Recently resolved tickets, newest first.";
-  const you = rows.filter(r => r.resolved_by === "You").length, auto = rows.filter(r => /automation/i.test(r.resolved_by)).length;
+  const scope = rows.filter(r => (!eco || r.ecosystem === eco) && (!pkg || r.package === pkg) && (!ver || r.version === ver));  // cards follow ecosystem/package/version
+  const you = scope.filter(r => r.resolved_by === "You").length, auto = scope.filter(r => /automation/i.test(r.resolved_by)).length;
   $("stats").replaceChildren(
-    statCard("Resolved", rows.length, `Last ${$("days").value || 1} day(s)`, "var(--accent)"),
+    statCard("Resolved", scope.length, `Last ${$("days").value || 1} day(s)`, "var(--accent)"),
     statCard("By you", you, "Manual transitions", "var(--ok)"),
     statCard("By automation", auto, "Closed by Jira Automation", "var(--accent-2)"),
-    statCard("By others", rows.length - you - auto, "Teammates", "var(--warn)"));
+    statCard("By others", scope.length - you - auto, "Teammates", "var(--warn)"));
   $("n-done").textContent = rows.length;
   if (!shown.length) return $("content").replaceChildren(empty(rows.length ? "No matches" : "Nothing yet", rows.length ? "Try a different filter." : "No tickets resolved in this window."));
 
@@ -455,7 +457,7 @@ function textTable(headers, rows) {
 function buildTxt() {
   const rows = view[tab];
   if (tab === "todo") {
-    const body = rows.map(r => [r.url, r.vuln_id, r.ecosystem, r.package, r.version, r.patch]);
+    const body = rows.map(r => [r.url, r.vuln_id, r.ecosystem, r.package, r.version, r.patch === "yes" ? "Patch is in Jira attachment" : "No patch in Jira attachment"]);
     return textTable(["Jira Ticket", "Vulnerability ID", "Ecosystem", "Package Name", "Vulnerable Version", "Patch"], body) + `\n\nTotal: ${rows.length} ticket(s) in To Do\n`;
   }
   const today = new Date().toLocaleDateString("sv"), yest = new Date(Date.now() - 864e5).toLocaleDateString("sv");
@@ -482,6 +484,9 @@ $("refresh").onclick = load;
 $("days").onchange = load; $("project").onchange = () => { data = { todo: null, done: null }; load(); };
 $("q").oninput = render;
 ["eco", "pkg", "ver", "mrf", "patchf", "byf", "attnf"].forEach(id => $(id).onchange = render);
+// Changing a higher dropdown resets the ones below it (ecosystem -> package -> version).
+$("eco").onchange = () => { $("pkg").value = ""; $("ver").value = ""; render(); };
+$("pkg").onchange = () => { $("ver").value = ""; render(); };
 $("clear").onclick = () => { ["eco", "pkg", "ver", "mrf", "patchf", "byf", "attnf"].forEach(id => $(id).value = ""); $("q").value = ""; render(); };
 
 (async () => {
