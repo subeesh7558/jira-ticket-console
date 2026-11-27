@@ -36,6 +36,7 @@ def run_setup() -> None:
     os.makedirs(os.path.dirname(CONFIG_PATH), exist_ok=True)
 
     config = configparser.ConfigParser()
+    config.read(CONFIG_PATH)  # keep any existing [gitlab] section
     config["jira"] = {"url": jira_url, "email": email, "api_token": api_token}
     with open(CONFIG_PATH, "w") as f:
         config.write(f)
@@ -52,10 +53,11 @@ def load_credentials() -> tuple[str, str, str]:
     if not (jira_url and email and api_token) and os.path.exists(CONFIG_PATH):
         config = configparser.ConfigParser()
         config.read(CONFIG_PATH)
-        section = config["jira"]
-        jira_url = jira_url or section.get("url")
-        email = email or section.get("email")
-        api_token = api_token or section.get("api_token")
+        if config.has_section("jira"):
+            section = config["jira"]
+            jira_url = jira_url or section.get("url")
+            email = email or section.get("email")
+            api_token = api_token or section.get("api_token")
 
     missing = [name for name, val in [("JIRA_URL", jira_url), ("JIRA_EMAIL", email), ("JIRA_API_TOKEN", api_token)] if not val]
     if missing:
@@ -66,6 +68,28 @@ def load_credentials() -> tuple[str, str, str]:
         )
 
     return jira_url.rstrip("/"), email, api_token
+
+
+def complete_comments(jira_url: str, auth: tuple[str, str], issue: dict) -> None:
+    """The search response can truncate comments; fetch the full list when it does."""
+    block = issue["fields"].get("comment") or {}
+    comments = block.get("comments", [])
+    if block.get("total", len(comments)) <= len(comments):
+        return
+    full, start = [], 0
+    while True:
+        r = requests.get(
+            f"{jira_url}/rest/api/3/issue/{issue['key']}/comment",
+            auth=auth, headers={"Accept": "application/json"},
+            params={"startAt": start, "maxResults": 100}, timeout=30,
+        )
+        r.raise_for_status()
+        page = r.json()
+        full.extend(page.get("comments", []))
+        start += len(page.get("comments", []))
+        if not page.get("comments") or start >= page.get("total", 0):
+            break
+    issue["fields"]["comment"] = {**block, "comments": full}
 
 
 def get_todo_issues(jira_url: str, email: str, api_token: str, jql: str) -> list[dict]:
@@ -90,6 +114,8 @@ def get_todo_issues(jira_url: str, email: str, api_token: str, jql: str) -> list
             break
         body["nextPageToken"] = next_token
 
+    for issue in issues:
+        complete_comments(jira_url, (email, api_token), issue)
     return issues
 
 

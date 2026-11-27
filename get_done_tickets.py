@@ -14,79 +14,25 @@ Run `python3 get_done_tickets.py --setup` once if you haven't already.
 """
 
 import argparse
-import configparser
-import getpass
 import json
 import os
-import re
 import stat
-import sys
 import threading
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 import requests
 
+from get_todo_tickets import CONFIG_PATH, complete_comments, load_credentials, run_setup  # shared with the To Do script
+
 PAGE_SIZE = 100
-CONFIG_PATH = os.path.expanduser("~/.config/jira-pull-script/config")
 FIELDS = ["summary", "description", "comment", "status", "updated"]
-
-
-# ---------------------------------------------------------------------------
-# Credentials
-# ---------------------------------------------------------------------------
-
-def run_setup() -> None:
-    print("This saves your Jira credentials to", CONFIG_PATH)
-    print("Get an API token from https://id.atlassian.com/manage-profile/security/api-tokens\n")
-
-    jira_url = input("Jira URL (e.g. https://yourcompany.atlassian.net): ").strip().rstrip("/")
-    email = input("Jira email: ").strip()
-    api_token = getpass.getpass("Jira API token (input hidden): ").strip()
-
-    os.makedirs(os.path.dirname(CONFIG_PATH), exist_ok=True)
-
-    config = configparser.ConfigParser()
-    config["jira"] = {"url": jira_url, "email": email, "api_token": api_token}
-    with open(CONFIG_PATH, "w") as f:
-        config.write(f)
-    os.chmod(CONFIG_PATH, stat.S_IRUSR | stat.S_IWUSR)
-
-    print("\nSaved. You can now run this script without any credentials flags/env vars.")
-
-
-def load_credentials() -> tuple[str, str, str]:
-    jira_url = os.environ.get("JIRA_URL")
-    email = os.environ.get("JIRA_EMAIL")
-    api_token = os.environ.get("JIRA_API_TOKEN")
-
-    if not (jira_url and email and api_token) and os.path.exists(CONFIG_PATH):
-        config = configparser.ConfigParser()
-        config.read(CONFIG_PATH)
-        section = config["jira"]
-        jira_url = jira_url or section.get("url")
-        email = email or section.get("email")
-        api_token = api_token or section.get("api_token")
-
-    missing = [
-        name
-        for name, val in [("JIRA_URL", jira_url), ("JIRA_EMAIL", email), ("JIRA_API_TOKEN", api_token)]
-        if not val
-    ]
-    if missing:
-        sys.exit(
-            f"Missing credential(s): {', '.join(missing)}. "
-            f"Run `python3 {os.path.basename(__file__)} --setup` to save them, "
-            "or set the matching environment variable(s)."
-        )
-
-    return jira_url.rstrip("/"), email, api_token
 
 
 # ---------------------------------------------------------------------------
 # Jira API
 # ---------------------------------------------------------------------------
 
-CHANGELOG_CACHE_PATH = os.path.expanduser("~/.config/jira-pull-script/changelog_cache.json")
+CHANGELOG_CACHE_PATH = os.path.join(os.path.dirname(CONFIG_PATH), "changelog_cache.json")
 
 
 def _load_changelog_cache() -> dict:
@@ -130,6 +76,9 @@ def get_done_issues(jira_url: str, email: str, api_token: str, jql: str) -> list
             break
         body["nextPageToken"] = next_token
 
+    for issue in issues:
+        complete_comments(jira_url, (email, api_token), issue)
+
     # Fetch changelogs in parallel (the search endpoint ignores expand=changelog)
     auth = (email, api_token)
     hdrs = {"Accept": "application/json"}
@@ -165,47 +114,6 @@ def get_done_issues(jira_url: str, email: str, api_token: str, jql: str) -> list
     _save_changelog_cache(cache)
 
     return issues
-
-
-# ---------------------------------------------------------------------------
-# Field helpers (identical to get_todo_tickets.py)
-# ---------------------------------------------------------------------------
-
-def parse_description_fields(description: dict | None) -> dict[str, str]:
-    if not description:
-        return {}
-    result = {}
-    for block in description.get("content", []):
-        text = "".join(
-            node.get("text", "")
-            for node in block.get("content", [])
-            if node.get("type") == "text"
-        )
-        key, sep, value = text.partition(":")
-        if sep:
-            result[key.strip()] = value.strip()
-    return result
-
-
-def package_name(desc: dict[str, str]) -> str:
-    return desc.get("Package Name") or desc.get("Package Source Name", "")
-
-
-def vulnerable_version(desc: dict[str, str]) -> str:
-    return desc.get("Vulnerable Version") or desc.get("OS Distro release", "")
-
-
-def extract_vulnerability_id(summary: str) -> str:
-    match = re.match(r"(?:CVE|GHSA|AIKIDO)-ID:\s*(\S+)", summary, re.IGNORECASE)
-    if match:
-        return match.group(1)
-    match = re.match(r"[\w-]+-ID:\s*(\S+)", summary)
-    return match.group(1) if match else summary
-
-
-def ticket_sort_key(ticket_url: str) -> int:
-    match = re.search(r"-(\d+)$", ticket_url)
-    return int(match.group(1)) if match else 0
 
 
 # ---------------------------------------------------------------------------

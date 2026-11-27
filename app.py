@@ -33,6 +33,7 @@ CONFIG_PATH = todo.CONFIG_PATH
 MR_RE = re.compile(r"^https?://([^/]+)/(.+?)/-/merge_requests/(\d+)")
 
 STATE = {"project": "TP", "port": 8765}
+MAX_BODY = 8192  # bytes accepted on POST
 
 
 # ---------------------------------------------------------------------------
@@ -116,7 +117,8 @@ def _save_merged_cache() -> None:
 
 
 def cache_get(mr_url: str) -> str | None:
-    entry = MR_STATE_CACHE.get(mr_url)
+    with _cache_lock:
+        entry = MR_STATE_CACHE.get(mr_url)
     if not entry:
         return None
     state, ts = entry
@@ -281,6 +283,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(200, build_done(project, days))
         except (requests.RequestException, ValueError, SystemExit) as e:
             return self._json(502, {"error": str(e)})
+        except Exception as e:  # never leave the browser hanging on an unexpected error
+            self.log_message("unexpected error: %r", e)
+            return self._json(500, {"error": f"{type(e).__name__}: {e}"})
         self._json(404, {"error": "not found"})
 
     def do_POST(self):
@@ -290,10 +295,17 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(404, {"error": "not found"})
         try:
             length = int(self.headers.get("Content-Length", "0"))
-            mr_url = json.loads(self.rfile.read(length))["url"]
-            self._json(200, {"state": close_mr(mr_url)})
-        except (ValueError, KeyError, requests.RequestException) as e:
+            if not 0 < length <= MAX_BODY:
+                raise ValueError("Missing or oversized request body.")
+            body = json.loads(self.rfile.read(length))
+            if not isinstance(body, dict) or not isinstance(body.get("url"), str):
+                raise ValueError('Expected JSON like {"url": "<merge request url>"}.')
+            self._json(200, {"state": close_mr(body["url"])})
+        except (ValueError, requests.RequestException, SystemExit) as e:
             self._json(400, {"error": str(e)})
+        except Exception as e:
+            self.log_message("unexpected error: %r", e)
+            self._json(500, {"error": f"{type(e).__name__}: {e}"})
 
 
 def main() -> None:
