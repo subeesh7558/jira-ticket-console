@@ -4,6 +4,7 @@ A small local website for your Jira vulnerability tickets.
 
 - **To Do tab:** your open tickets with vulnerability ID, ecosystem, package, version, patch status and MR link.
 - **Done tab:** recently resolved tickets, grouped by day, with who resolved them and the ticket status.
+- **Test reports (To Do):** a Tests column that reads each ticket's report attachments and shows unit, integration, security and build results at a glance. Click it to expand the details.
 - **Close MR button:** closes a GitLab merge request from the page. It only shows for MRs that are still open.
 - **Filters and export:** filter by ecosystem or search text, and export the current view to a `.txt` file.
 
@@ -78,6 +79,23 @@ Stop it with `Ctrl+C`. After you change any `.py` file, stop and start it again.
 
 MR states (open, merged, closed) are looked up in GitLab and cached. Merged MRs are remembered in `~/.config/jira-pull-script/mr_state_cache.json`. Delete that file to clear it.
 
+## Test reports
+
+The To Do tab reads the report files that the patch pipeline attaches to each ticket (`reports_json_validation_summary.json`, `reports_json_auto_merge_decision.json` and the "before" unit and integration results) and summarises them. Nothing is sent anywhere. The files are parsed locally.
+
+The Tests column shows `Unit`, `Integ` (before → after the patch), `Sec` and `Build`, each as:
+
+| Symbol | Meaning |
+|--------|---------|
+| ✓ | passed |
+| ✗ | failed |
+| ! | could not run (infrastructure error or inconclusive) |
+| – | not run, or not applicable (for example integration tests disabled for that package) |
+
+Click a ticket's chips to see test counts, regression status, the other checks and the auto-merge decision. Use the **Tests** and **Blocked by** filters to narrow the list.
+
+The first load downloads the report files in the background (about 40 seconds for 40 tickets). The table appears straight away and the Tests column fills in. Results are cached in `~/.config/jira-pull-script/test_reports_cache.json`, so later loads are instant. Reports that change (a rerun uploads new files) are picked up automatically.
+
 ## 6. Command-line scripts
 
 The original scripts still work and write text files:
@@ -104,6 +122,7 @@ python3 get_done_tickets.py --project TP 3      # last 3 days, writes done_issue
 | File | Purpose |
 |------|---------|
 | `app.py` | Local server and API (Jira, GitLab) |
+| `report_summary.py` | Turns the report attachments into a test summary (with unit tests in `test_report_summary.py`) |
 | `index.html` | The web page |
 | `fonts/` | Self-hosted fonts, so the page works offline |
 | `get_todo_tickets.py`, `get_done_tickets.py` | Fetch and parse code, also usable as command-line scripts |

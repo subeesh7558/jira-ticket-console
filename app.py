@@ -27,6 +27,7 @@ import requests
 
 import get_done_tickets as done
 import get_todo_tickets as todo
+from report_summary import VERSION as SUMMARY_VERSION, summarize
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CONFIG_PATH = todo.CONFIG_PATH
@@ -162,6 +163,108 @@ def add_mr_states(rows: list[dict]) -> None:
 
 
 # ---------------------------------------------------------------------------
+# Test reports (parsed from Jira attachments)
+# ---------------------------------------------------------------------------
+
+REPORT_FILES = {
+    "val": "reports_json_validation_summary.json",
+    "merge": "reports_json_auto_merge_decision.json",
+    "unit": "reports_json_unit_before_result.json",
+    "integ": "reports_json_integration_before_result.json",
+}
+MAX_REPORT_BYTES = 1_000_000
+TESTS_CACHE_PATH = os.path.join(os.path.dirname(CONFIG_PATH), "test_reports_cache.json")
+TODO_ATTACHMENTS: dict[str, dict] = {}   # ticket key -> {tag: attachment}, from the latest To Do load
+TESTS_CACHE: dict[str, dict] = {}        # "<key>|<attachment ids>" -> summary (attachments never change, so this never expires)
+_tests_lock = threading.Lock()
+
+
+def latest_report_attachments(attachments) -> dict:
+    """Newest attachment for each report file we care about (reruns re-upload the same file name)."""
+    found: dict[str, dict] = {}
+    for a in attachments or []:
+        for tag, name in REPORT_FILES.items():
+            if a.get("filename") == name and (tag not in found or a.get("created", "") > found[tag].get("created", "")):
+                found[tag] = {"id": str(a.get("id", "")), "content": a.get("content", ""), "created": a.get("created", "")}
+    return found
+
+
+def _load_tests_cache() -> None:
+    try:
+        with open(TESTS_CACHE_PATH) as f:
+            data = json.load(f)
+        if isinstance(data, dict):
+            TESTS_CACHE.update({k: v for k, v in data.items() if isinstance(v, dict)})
+    except (OSError, ValueError):
+        pass
+
+
+def _save_tests_cache() -> None:
+    try:
+        os.makedirs(os.path.dirname(TESTS_CACHE_PATH), exist_ok=True)
+        tmp = TESTS_CACHE_PATH + ".tmp"
+        with _tests_lock:
+            snapshot = {k: v for k, v in TESTS_CACHE.items() if k.startswith(f"v{SUMMARY_VERSION}|")}   # drop entries from older rules
+        with open(tmp, "w") as f:
+            json.dump(snapshot, f)
+        os.chmod(tmp, stat.S_IRUSR | stat.S_IWUSR)
+        os.replace(tmp, TESTS_CACHE_PATH)
+    except OSError:
+        pass
+
+
+def _download_json(att: dict, jira_url: str, auth: tuple[str, str]):
+    """Fetch one attachment as JSON. Only ever sends credentials to the Jira host."""
+    url = att.get("content", "")
+    if urllib.parse.urlparse(url).netloc.lower() != urllib.parse.urlparse(jira_url).netloc.lower():
+        return None
+    r = requests.get(url, auth=auth, timeout=60, stream=True)
+    try:
+        r.raise_for_status()
+        if int(r.headers.get("Content-Length") or 0) > MAX_REPORT_BYTES:
+            return None
+        body = r.raw.read(MAX_REPORT_BYTES + 1, decode_content=True)
+    finally:
+        r.close()
+    if len(body) > MAX_REPORT_BYTES:
+        return None
+    try:
+        return json.loads(body)
+    except ValueError:
+        return None
+
+
+def build_tests() -> dict:
+    """Summaries keyed by ticket for the tickets of the latest To Do load. A ticket that fails maps to None."""
+    jira_url, email, token = todo.load_credentials()
+    auth = (email, token)
+    with _tests_lock:
+        tickets = {k: dict(v) for k, v in TODO_ATTACHMENTS.items()}
+
+    def work(item):
+        key, atts = item
+        cache_key = f"v{SUMMARY_VERSION}|{key}|" + ",".join(f"{t}:{atts.get(t, {}).get('id', '-')}" for t in REPORT_FILES)
+        with _tests_lock:
+            hit = TESTS_CACHE.get(cache_key)
+        if hit is not None:
+            return key, hit, False
+        try:
+            get = lambda tag: _download_json(atts[tag], jira_url, auth) if tag in atts else None
+            summary = summarize(get("val"), get("merge"), get("unit"), get("integ"))
+        except (requests.RequestException, OSError):
+            return key, None, False
+        with _tests_lock:
+            TESTS_CACHE[cache_key] = summary
+        return key, summary, True
+
+    with ThreadPoolExecutor(max_workers=10) as ex:
+        results = list(ex.map(work, tickets.items()))
+    if any(fresh for _, _, fresh in results):
+        _save_tests_cache()
+    return {key: summary for key, summary, _ in results}
+
+
+# ---------------------------------------------------------------------------
 # Data builders
 # ---------------------------------------------------------------------------
 
@@ -176,8 +279,10 @@ def build_todo(project: str) -> list[dict]:
     jira_url, email, token = todo.load_credentials()
     jql = " AND ".join(jql_base(project) + ['status = "To Do"']) + " ORDER BY key ASC"
     rows = []
+    attachments: dict[str, dict] = {}
     for issue in todo.get_todo_issues(jira_url, email, token, jql):
         f = issue["fields"]
+        attachments[issue["key"]] = latest_report_attachments(f.get("attachment"))
         desc = todo.parse_description_fields(f.get("description"))
         vuln = todo.extract_vulnerability_id(f["summary"])
         rows.append({
@@ -192,6 +297,9 @@ def build_todo(project: str) -> list[dict]:
         })
     rows.sort(key=lambda r: (r["package"].lower(), r["version"], r["vuln_id"].lower(), todo.ticket_sort_key(r["url"])))
     add_mr_states(rows)
+    with _tests_lock:
+        TODO_ATTACHMENTS.clear()
+        TODO_ATTACHMENTS.update(attachments)
     return rows
 
 
@@ -278,6 +386,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(200, {"project": STATE["project"], "gitlab": all(gitlab_settings())})
             if url.path == "/api/todo":
                 return self._json(200, build_todo(project))
+            if url.path == "/api/tests":
+                return self._json(200, build_tests())
             if url.path == "/api/done":
                 days = max(1, min(int(qs.get("days", ["1"])[0]), 90))
                 return self._json(200, build_done(project, days))
@@ -317,6 +427,7 @@ def main() -> None:
     if args.setup_gitlab:
         return setup_gitlab()
     _load_merged_cache()
+    _load_tests_cache()
     STATE.update(project=args.project, port=args.port)
     print(f"Serving on http://127.0.0.1:{args.port}  (Ctrl+C to stop)")
     ThreadingHTTPServer(("127.0.0.1", args.port), Handler).serve_forever()

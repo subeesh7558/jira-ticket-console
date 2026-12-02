@@ -51,7 +51,8 @@
   .filters .field { box-shadow:none; }
   .clear { appearance:none; border:0; background:transparent; color:var(--muted); font:inherit; cursor:pointer; padding:0 6px; }
   .clear:hover { color:var(--accent); }
-  .attn { margin-left:8px; }
+  .attn { display:block; margin-top:4px; }
+  .attn .pill { font-size:11px; padding:0 8px; }
   .multi { position:relative; }
   .ms-btn { appearance:none; border:0; background:transparent; color:var(--fg); font:inherit; font-weight:500; cursor:pointer; display:flex; align-items:center; gap:8px; padding:0; max-width:190px; }
   .ms-btn span:first-child { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
@@ -69,6 +70,19 @@
   .ms-opt .c { margin-left:auto; color:var(--faint); font-size:12px; }
   .ms-foot { flex:none; border-top:1px solid var(--line); margin-top:4px; padding:6px 9px 2px; }
   .ms-foot:empty { display:none; }
+  .tcell { appearance:none; border:0; background:transparent; padding:2px; margin:-2px; cursor:pointer; display:flex; flex-wrap:wrap; gap:4px; align-items:center; max-width:230px; text-align:left; border-radius:8px; color:inherit; font:inherit; }
+  .tcell:hover { background:var(--accent-soft); }
+  .tchip { font-size:11.5px; font-weight:600; padding:1px 7px; border-radius:6px; white-space:nowrap; background:color-mix(in srgb, var(--faint) 16%, transparent); color:var(--muted); }
+  .tchip.ok { background:var(--ok-soft); color:var(--ok); } .tchip.bad { background:var(--bad-soft); color:var(--bad); } .tchip.warn { background:var(--warn-soft); color:var(--warn); }
+  .tgate { font-size:11.5px; font-weight:600; color:var(--warn); white-space:nowrap; }
+  .tdetail td { background:var(--surface-2); padding:14px 18px 18px; white-space:normal; }
+  .tgrid { display:grid; grid-template-columns:repeat(auto-fit, minmax(240px, 1fr)); gap:14px; }
+  .tbox { background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:12px 14px; }
+  .tbox h4 { margin:0 0 8px; font-size:12px; text-transform:uppercase; letter-spacing:.06em; color:var(--faint); }
+  .kv { display:flex; gap:10px; align-items:baseline; padding:3px 0; }
+  .kv .k { color:var(--muted); width:92px; flex:none; font-size:12.5px; }
+  .kv .v { overflow-wrap:anywhere; }
+  .treason { margin:8px 0 0; color:var(--muted); font-size:12.5px; overflow-wrap:anywhere; }
   .proj { width:130px; } .proj input { width:64px; font-weight:500; }
   .days { width:110px; } .days input { width:44px; }
   .btn { appearance:none; border:1px solid var(--line-strong); background:var(--surface); color:var(--fg); font:inherit; font-weight:500;
@@ -230,6 +244,12 @@
       <div class="ms-menu" id="by-menu" hidden><input class="ms-search" id="by-search" type="search" placeholder="Search…" autocomplete="off"><div class="ms-list" id="by-list" role="listbox" aria-multiselectable="true"></div><div class="ms-foot" id="by-foot"></div></div></div>
     <div class="field" id="attn-f"><label for="attnf">Show</label><select id="attnf">
       <option value="">Everything</option><option value="1">Needs attention</option></select></div>
+    <div class="field" id="testf-f"><label for="testf">Tests</label><select id="testf">
+      <option value="">All</option><option value="passed">Passed</option><option value="failed">Failed</option>
+      <option value="error">Infra error</option><option value="pending">After-tests not run</option><option value="unknown">No report</option></select></div>
+    <div class="field multi" id="gate-f"><label for="gate-btn">Blocked by</label>
+      <button type="button" class="ms-btn" id="gate-btn" aria-haspopup="listbox" aria-expanded="false"><span id="gate-label">All</span><span class="caret">▾</span></button>
+      <div class="ms-menu" id="gate-menu" hidden><input class="ms-search" id="gate-search" type="search" placeholder="Search…" autocomplete="off"><div class="ms-list" id="gate-list" role="listbox" aria-multiselectable="true"></div><div class="ms-foot" id="gate-foot"></div></div></div>
     <button class="clear" id="clear">Clear filters</button>
   </div>
   <div class="stats" id="stats"></div>
@@ -241,7 +261,8 @@
 const $ = id => document.getElementById(id);
 const NS = "http://www.w3.org/2000/svg";
 let view = { todo: [], done: [] };
-let tab = "todo", gitlabOk = false, data = { todo: null, done: null }, reqSeq = 0;
+let tab = "todo", gitlabOk = false, data = { todo: null, done: null, tests: null }, reqSeq = 0, testsLoading = false;
+const expanded = new Set();   // ticket keys whose test details are open
 
 function el(tag, props = {}, ...kids) {
   const e = document.createElement(tag);
@@ -314,7 +335,7 @@ function empty(title, text) {
   return el("div", { class: "card" }, el("div", { class: "empty" }, el("div", { class: "ic" }, icon("i-inbox")), el("b", { textContent: title }), el("span", { textContent: text })));
 }
 // Package list narrows to the chosen ecosystem; version list narrows to the chosen package.
-const ecoSel = new Set(), pkgSel = new Set(), verSel = new Set(), bySel = new Set();
+const ecoSel = new Set(), pkgSel = new Set(), verSel = new Set(), bySel = new Set(), gateSel = new Set();
 const inEco = (r, eco) => !eco.size || eco.has(r.ecosystem);
 
 // Searchable checkbox dropdown: ticked values live in `sel`; the list shows the values present in `values`, with counts.
@@ -344,12 +365,13 @@ function syncMulti(name, sel, values, onChange) {
 function syncEco(rows) { return syncMulti("eco", ecoSel, rows.map(r => r.ecosystem), () => { pkgSel.clear(); verSel.clear(); }); }
 function syncPkg(rows, eco) { return syncMulti("pkg", pkgSel, rows.filter(r => inEco(r, eco)).map(r => r.package), () => verSel.clear()); }
 function syncVer(rows, eco, pkg) { return syncMulti("ver", verSel, rows.filter(r => inEco(r, eco) && (!pkg.size || pkg.has(r.package))).map(r => r.version), () => {}); }
+function syncGate(rows) { return syncMulti("gate", gateSel, rows.flatMap(r => testsOf(r)?.failed_gates || []), () => {}); }
 function syncBy(rows) { return syncMulti("by", bySel, rows.map(r => r.resolved_by), () => {}); }
 
 function closeMenus(except) {
-  for (const n of ["eco", "pkg", "ver", "by"]) { if (n === except) continue; $(n + "-menu").hidden = true; $(n + "-btn").setAttribute("aria-expanded", "false"); }
+  for (const n of ["eco", "pkg", "ver", "by", "gate"]) { if (n === except) continue; $(n + "-menu").hidden = true; $(n + "-btn").setAttribute("aria-expanded", "false"); }
 }
-for (const n of ["eco", "pkg", "ver", "by"]) {
+for (const n of ["eco", "pkg", "ver", "by", "gate"]) {
   $(n + "-btn").onclick = () => { const m = $(n + "-menu"); closeMenus(n); m.hidden = !m.hidden; $(n + "-btn").setAttribute("aria-expanded", String(!m.hidden)); if (!m.hidden) $(n + "-search").focus(); };
   $(n + "-search").oninput = () => MULTI[n] && drawMulti(n);
 }
@@ -361,7 +383,7 @@ function attention(r) {
   return "";
 }
 function mrKind(r) { return !r.mr ? "none" : (r.mr_state || "unknown"); }
-function filtersActive() { return ecoSel.size + pkgSel.size + verSel.size + bySel.size > 0 || ["mrf", "patchf", "attnf"].some(id => $(id).value) || $("q").value.trim(); }
+function filtersActive() { return ecoSel.size + pkgSel.size + verSel.size + bySel.size + gateSel.size > 0 || ["mrf", "patchf", "attnf", "testf"].some(id => $(id).value) || $("q").value.trim(); }
 
 const match = (q, ...f) => !q || f.join(" ").toLowerCase().includes(q);
 
@@ -375,14 +397,75 @@ function mrCells(r) {
   return [mr, act];
 }
 
+/* ---------- test reports ---------- */
+const GATE_LABEL = { drop_in: "Not drop-in", build_passed: "Build", security_passed: "Security", fuzz_passed: "Fuzz", unit_after_passed: "Unit tests (after)",
+  integration_after_passed: "Integration (after)", malware_not_malicious: "Malware", wheel_parity_passed: "Wheel parity" };
+const gateLabel = g => GATE_LABEL[g] || g;
+const testsOf = r => (data.tests && data.tests[r.key]) || null;
+const testState = r => testsOf(r)?.state || "unknown";
+const SYM = v => v === true ? "✓" : v === false ? "✗" : v === "error" ? "!" : "–";
+const WORD = v => v === true ? "passed" : v === false ? "failed" : v === "error" ? "could not run" : "not run / n/a";
+function worst(vals) { return vals.includes(false) ? "bad" : vals.includes("error") ? "warn" : vals.length && vals.every(v => v === true) ? "ok" : ""; }
+function chip(label, vals, title) { return el("span", { class: "tchip " + worst(vals), title, textContent: label + " " + vals.map(SYM).join("→") }); }
+function fmtCounts(c) {
+  if (!c) return "";
+  return `${c.passed ?? "?"}/${c.total ?? "?"} passed` + (c.failed ? `, ${c.failed} failed` : "") + (c.skipped ? `, ${c.skipped} skipped` : "");
+}
+function kv(k, v) { return el("div", { class: "kv" }, el("span", { class: "k", textContent: k }), el("span", { class: "v" }, v)); }
+function verdict(v, counts) {
+  const kind = v === true ? "ok" : v === false ? "bad" : v === "error" ? "warn" : "off";
+  return el("span", {}, el("span", { class: "tchip " + kind, textContent: SYM(v) + " " + WORD(v) }), counts ? " " + fmtCounts(counts) : "");
+}
+function testsCell(r) {
+  const td = el("td", { class: "tests" });
+  const t = testsOf(r);
+  if (!t) { td.append(el("span", { class: "none", textContent: data.tests ? (r.key in data.tests ? "Unavailable" : "No report") : (testsLoading ? "…" : "—") })); return td; }
+  const open = expanded.has(r.key);
+  const gates = t.failed_gates || [];
+  td.append(el("button", { class: "tcell", type: "button", title: open ? "Hide details" : "Show details", onclick: () => { open ? expanded.delete(r.key) : expanded.add(r.key); render(); } },
+    chip("Unit", [t.unit.before, t.unit.after], `Unit tests — before: ${WORD(t.unit.before)}, after: ${WORD(t.unit.after)}`),
+    chip("Integ", [t.integration.before, t.integration.after], `Integration tests — before: ${WORD(t.integration.before)}, after: ${WORD(t.integration.after)}`),
+    chip("Sec", [t.security], `Security: ${WORD(t.security)}`),
+    chip("Build", [t.build], `Build: ${WORD(t.build)}`),
+    gates.length ? el("span", { class: "tgate", title: gates.map(gateLabel).join(", "), textContent: "⛔ " + gateLabel(gates[0]) + (gates.length > 1 ? " +" + (gates.length - 1) : "") }) : null));
+  return td;
+}
+function testsDetail(r, t) {
+  const stage = (title, s) => el("div", { class: "tbox" }, el("h4", { textContent: title }),
+    kv("Before patch", verdict(s.before, s.before_counts)), kv("After patch", verdict(s.after, s.after_counts)),
+    s.regression ? kv("Regression", s.regression.replace(/_/g, " ")) : null,
+    s.reason ? el("p", { class: "treason", textContent: s.reason }) : null);
+  const checks = el("div", { class: "tbox" }, el("h4", { textContent: "Other checks" }),
+    kv("Security", verdict(t.security)), kv("Fuzz", verdict(t.fuzz)), kv("Malware", verdict(t.malware)), kv("Build", verdict(t.build)), kv("Smoke test", verdict(t.smoke)));
+  const merge = el("div", { class: "tbox" }, el("h4", { textContent: "Merge decision" }),
+    kv("Auto-merge", t.eligible === true ? "Eligible" : t.eligible === false ? "Not eligible" : "—"),
+    kv("Tier", t.tier || "—"),
+    t.failed_gates.length ? kv("Blocked by", t.failed_gates.map(gateLabel).join(", ")) : null,
+    t.warnings.length ? kv("Warnings", t.warnings.join(", ")) : null,
+    t.patch_source ? kv("Patch source", t.patch_source) : null,
+    t.research_outcome ? kv("Research", t.research_outcome) : null,
+    t.reason ? el("p", { class: "treason", textContent: t.reason }) : null);
+  return el("tr", { class: "tdetail" }, el("td", { colSpan: 9 }, el("div", { class: "tgrid" }, stage("Unit tests", t.unit), stage("Integration tests", t.integration), checks, merge)));
+}
+async function loadTests() {
+  testsLoading = true; if (tab === "todo") render();
+  try {
+    data.tests = await api("/api/tests");
+  } catch (e) { toast("Couldn’t load test reports: " + e.message, true); }
+  finally { testsLoading = false; if (tab === "todo") render(); }
+}
+
 function renderTodo() {
   const rows = data.todo; if (!rows) return;
   const q = $("q").value.trim().toLowerCase();
   const eco = syncEco(rows), pkg = syncPkg(rows, eco), ver = syncVer(rows, eco, pkg);
+  syncGate(rows);
   const shown = rows.filter(r => inEco(r, eco) && (!pkg.size || pkg.has(r.package)) && (!ver.size || ver.has(r.version))
     && (!$("mrf").value || mrKind(r) === $("mrf").value)
     && (!$("patchf").value || r.patch === $("patchf").value)
     && (!$("attnf").value || attention(r))
+    && (!$("testf").value || testState(r) === $("testf").value)
+    && (!gateSel.size || (testsOf(r)?.failed_gates || []).some(g => gateSel.has(g)))
     && match(q, r.key, r.vuln_id, r.ecosystem, r.package, r.version));
   view.todo = shown;
   $("title").textContent = "To Do"; $("subtitle").textContent = "Open vulnerability tickets assigned to you.";
@@ -405,9 +488,12 @@ function renderTodo() {
       el("td", { class: "pkg", textContent: r.package }),
       el("td", { class: "ver mono", textContent: r.version }),
       el("td", {}, r.patch === "yes" ? pill("Ready", "ok") : pill("Missing", "off")),
+      testsCell(r),
       ...mrCells(r)));
+    const t = testsOf(r);
+    if (t && expanded.has(r.key)) body.append(testsDetail(r, t));
   }
-  const head = ["Ticket", "Vulnerability", "Ecosystem", "Package", "Version", "Patch", "MR", ""].map(h => el("th", { textContent: h }));
+  const head = ["Ticket", "Vulnerability", "Ecosystem", "Package", "Version", "Patch", "Tests", "MR", ""].map(h => el("th", { textContent: h }));
   $("content").replaceChildren(el("div", { class: "card" },
     el("div", { class: "card-h" }, el("h2", { textContent: "Tickets" }), pill(shown.length + (filtersActive() ? " of " + rows.length : ""), "plain")),
     el("div", { class: "scroll" }, el("table", {}, el("thead", {}, el("tr", {}, ...head)), body))));
@@ -477,6 +563,7 @@ async function load() {
     data[t] = await api(t === "todo" ? `/api/todo?project=${proj}` : `/api/done?project=${proj}&days=${Math.max(1, +$("days").value || 1)}`);
     if (my !== reqSeq) return;
     render();
+    if (t === "todo") loadTests();      // fills the Tests column in the background
     if (t === "todo" && !gitlabOk) notice("Close MR is disabled — run  python3 app.py --setup-gitlab  and restart to enable it.");
   } catch (e) {
     if (my === reqSeq) { $("content").replaceChildren(); $("stats").replaceChildren(); notice("Couldn’t load tickets: " + e.message, true); }
@@ -487,8 +574,8 @@ function show(t) {
   tab = t;
   $("tab-todo").classList.toggle("active", t === "todo"); $("tab-done").classList.toggle("active", t === "done");
   $("days-wrap").hidden = t !== "done"; $("stats").replaceChildren();
-  $("patch-f").hidden = $("attn-f").hidden = t !== "todo"; $("by-f").hidden = t !== "done";
-  if (t === "todo") bySel.clear(); else { $("patchf").value = ""; $("attnf").value = ""; }
+  $("patch-f").hidden = $("attn-f").hidden = $("testf-f").hidden = $("gate-f").hidden = t !== "todo"; $("by-f").hidden = t !== "done";
+  if (t === "todo") bySel.clear(); else { $("patchf").value = ""; $("attnf").value = ""; $("testf").value = ""; gateSel.clear(); }
   load();
 }
 /* ---------- export to txt ---------- */
@@ -524,11 +611,11 @@ $("export").onclick = () => {
 $("tab-todo").onclick = () => show("todo");
 $("tab-done").onclick = () => show("done");
 $("refresh").onclick = load;
-$("days").onchange = load; $("project").onchange = () => { data = { todo: null, done: null }; load(); };
+$("days").onchange = load; $("project").onchange = () => { data = { todo: null, done: null, tests: null }; expanded.clear(); load(); };
 $("q").oninput = render;
-["mrf", "patchf", "attnf"].forEach(id => $(id).onchange = render);
+["mrf", "patchf", "attnf", "testf"].forEach(id => $(id).onchange = render);
 // Changing a higher dropdown resets the ones below it (ecosystem -> package -> version).
-$("clear").onclick = () => { [ecoSel, pkgSel, verSel, bySel].forEach(s => s.clear()); ["eco", "pkg", "ver", "by"].forEach(n => $(n + "-search").value = ""); ["mrf", "patchf", "attnf"].forEach(id => $(id).value = ""); $("q").value = ""; render(); };
+$("clear").onclick = () => { [ecoSel, pkgSel, verSel, bySel, gateSel].forEach(s => s.clear()); ["eco", "pkg", "ver", "by", "gate"].forEach(n => $(n + "-search").value = ""); ["mrf", "patchf", "attnf", "testf"].forEach(id => $(id).value = ""); $("q").value = ""; render(); };
 
 (async () => {
   try { const c = await api("/api/config"); $("project").value = c.project; gitlabOk = c.gitlab; } catch (e) {}
