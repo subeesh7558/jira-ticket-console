@@ -56,13 +56,19 @@
   .ms-btn { appearance:none; border:0; background:transparent; color:var(--fg); font:inherit; font-weight:500; cursor:pointer; display:flex; align-items:center; gap:8px; padding:0; max-width:190px; }
   .ms-btn span:first-child { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .ms-btn .caret { color:var(--faint); font-size:11px; }
-  .ms-menu { position:absolute; top:calc(100% + 6px); left:0; z-index:30; min-width:210px; max-height:320px; overflow:auto; background:var(--surface);
+  .ms-menu { position:absolute; top:calc(100% + 6px); left:0; z-index:30; min-width:250px; max-width:380px; max-height:380px; display:flex; flex-direction:column; background:var(--surface);
     border:1px solid var(--line-strong); border-radius:10px; box-shadow:var(--shadow-lg); padding:6px; }
+  .ms-search { flex:none; font:inherit; color:var(--fg); background:var(--surface-2); border:1px solid var(--line); border-radius:8px; padding:7px 10px; margin:0 0 6px; outline:0; width:100%; }
+  .ms-search:focus { border-color:var(--accent); box-shadow:0 0 0 3px var(--accent-soft); }
+  .ms-list { overflow-y:auto; min-height:0; flex:1; }
+  .ms-opt span:nth-child(2) { overflow-wrap:anywhere; }
+  .ms-none { padding:10px 9px; color:var(--faint); }
   .ms-opt { display:flex; align-items:center; gap:10px; padding:7px 9px; border-radius:7px; cursor:pointer; color:var(--fg); user-select:none; }
   .ms-opt:hover { background:var(--surface-2); }
   .ms-opt input { accent-color:var(--accent); width:15px; height:15px; margin:0; cursor:pointer; }
   .ms-opt .c { margin-left:auto; color:var(--faint); font-size:12px; }
-  .ms-foot { border-top:1px solid var(--line); margin-top:4px; padding:6px 9px 2px; }
+  .ms-foot { flex:none; border-top:1px solid var(--line); margin-top:4px; padding:6px 9px 2px; }
+  .ms-foot:empty { display:none; }
   .proj { width:130px; } .proj input { width:64px; font-weight:500; }
   .days { width:110px; } .days input { width:44px; }
   .btn { appearance:none; border:1px solid var(--line-strong); background:var(--surface); color:var(--fg); font:inherit; font-weight:500;
@@ -208,14 +214,20 @@
   <div class="filters" id="filters">
     <div class="field multi"><label for="eco-btn">Ecosystem</label>
       <button type="button" class="ms-btn" id="eco-btn" aria-haspopup="listbox" aria-expanded="false"><span id="eco-label">All</span><span class="caret">▾</span></button>
-      <div class="ms-menu" id="eco-menu" role="listbox" aria-multiselectable="true" hidden></div></div>
-    <div class="field"><label for="pkg">Package</label><select id="pkg"><option value="">All</option></select></div>
-    <div class="field"><label for="ver">Version</label><select id="ver"><option value="">All</option></select></div>
+      <div class="ms-menu" id="eco-menu" hidden><input class="ms-search" id="eco-search" type="search" placeholder="Search…" autocomplete="off"><div class="ms-list" id="eco-list" role="listbox" aria-multiselectable="true"></div><div class="ms-foot" id="eco-foot"></div></div></div>
+    <div class="field multi"><label for="pkg-btn">Package</label>
+      <button type="button" class="ms-btn" id="pkg-btn" aria-haspopup="listbox" aria-expanded="false"><span id="pkg-label">All</span><span class="caret">▾</span></button>
+      <div class="ms-menu" id="pkg-menu" hidden><input class="ms-search" id="pkg-search" type="search" placeholder="Search…" autocomplete="off"><div class="ms-list" id="pkg-list" role="listbox" aria-multiselectable="true"></div><div class="ms-foot" id="pkg-foot"></div></div></div>
+    <div class="field multi"><label for="ver-btn">Version</label>
+      <button type="button" class="ms-btn" id="ver-btn" aria-haspopup="listbox" aria-expanded="false"><span id="ver-label">All</span><span class="caret">▾</span></button>
+      <div class="ms-menu" id="ver-menu" hidden><input class="ms-search" id="ver-search" type="search" placeholder="Search…" autocomplete="off"><div class="ms-list" id="ver-list" role="listbox" aria-multiselectable="true"></div><div class="ms-foot" id="ver-foot"></div></div></div>
     <div class="field"><label for="mrf">MR</label><select id="mrf">
       <option value="">All</option><option value="opened">Open</option><option value="merged">Merged</option><option value="closed">Closed</option><option value="none">No MR</option></select></div>
     <div class="field" id="patch-f"><label for="patchf">Patch</label><select id="patchf">
       <option value="">All</option><option value="yes">Ready</option><option value="no">Missing</option></select></div>
-    <div class="field" id="by-f" hidden><label for="byf">Resolved by</label><select id="byf"><option value="">All</option></select></div>
+    <div class="field multi" id="by-f" hidden><label for="by-btn">Resolved by</label>
+      <button type="button" class="ms-btn" id="by-btn" aria-haspopup="listbox" aria-expanded="false"><span id="by-label">All</span><span class="caret">▾</span></button>
+      <div class="ms-menu" id="by-menu" hidden><input class="ms-search" id="by-search" type="search" placeholder="Search…" autocomplete="off"><div class="ms-list" id="by-list" role="listbox" aria-multiselectable="true"></div><div class="ms-foot" id="by-foot"></div></div></div>
     <div class="field" id="attn-f"><label for="attnf">Show</label><select id="attnf">
       <option value="">Everything</option><option value="1">Needs attention</option></select></div>
     <button class="clear" id="clear">Clear filters</button>
@@ -301,48 +313,55 @@ function skeleton() {
 function empty(title, text) {
   return el("div", { class: "card" }, el("div", { class: "empty" }, el("div", { class: "ic" }, icon("i-inbox")), el("b", { textContent: title }), el("span", { textContent: text })));
 }
-function syncOptions(id, values) {
-  const sel = $(id), cur = sel.value;
-  const list = [...new Set(values.filter(Boolean))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
-  sel.replaceChildren(el("option", { value: "", textContent: "All" }), ...list.map(e => el("option", { value: e, textContent: e })));
-  sel.value = list.includes(cur) ? cur : "";
-  return sel.value;
-}
 // Package list narrows to the chosen ecosystem; version list narrows to the chosen package.
-function syncPkg(rows, eco) { return syncOptions("pkg", rows.filter(r => inEco(r, eco)).map(r => r.package)); }
-function syncVer(rows, eco, pkg) { return syncOptions("ver", rows.filter(r => inEco(r, eco) && (!pkg || r.package === pkg)).map(r => r.version)); }
-const ecoSel = new Set();
+const ecoSel = new Set(), pkgSel = new Set(), verSel = new Set(), bySel = new Set();
 const inEco = (r, eco) => !eco.size || eco.has(r.ecosystem);
-function syncEco(rows) {
-  const counts = {};
-  rows.forEach(r => r.ecosystem && (counts[r.ecosystem] = (counts[r.ecosystem] || 0) + 1));
-  const list = Object.keys(counts).sort((a, b) => a.localeCompare(b));
-  [...ecoSel].forEach(e => list.includes(e) || ecoSel.delete(e));   // drop choices this tab doesn't have
-  $("eco-menu").replaceChildren(...list.map(e => {
-    const cb = el("input", { type: "checkbox", checked: ecoSel.has(e) });
-    cb.onchange = () => { cb.checked ? ecoSel.add(e) : ecoSel.delete(e); $("pkg").value = ""; $("ver").value = ""; render(); };
-    return el("label", { class: "ms-opt", role: "option" }, cb, el("span", { textContent: e }), el("span", { class: "c", textContent: counts[e] }));
-  }), ...(list.length ? [el("div", { class: "ms-foot" }, el("button", { class: "clear", type: "button", textContent: "Clear selection", onclick: () => { ecoSel.clear(); $("pkg").value = ""; $("ver").value = ""; render(); } }))] : []));
-  $("eco-label").textContent = ecoSel.size === 0 ? "All" : ecoSel.size === 1 ? [...ecoSel][0] : ecoSel.size + " selected";
-  return ecoSel;
+
+// Searchable checkbox dropdown: ticked values live in `sel`; the list shows the values present in `values`, with counts.
+// The search box is created once in the markup, so typing survives re-renders.
+const MULTI = {};
+function drawMulti(name) {
+  const m = MULTI[name], q = $(name + "-search").value.trim().toLowerCase();
+  const shownList = m.list.filter(v => v.toLowerCase().includes(q));
+  $(name + "-list").replaceChildren(...(shownList.length ? shownList.map(v => {
+    const cb = el("input", { type: "checkbox", checked: m.sel.has(v) });
+    cb.onchange = () => { cb.checked ? m.sel.add(v) : m.sel.delete(v); m.onChange(); render(); };
+    return el("label", { class: "ms-opt", role: "option" }, cb, el("span", { textContent: v }), el("span", { class: "c", textContent: m.counts[v] }));
+  }) : [el("div", { class: "ms-none", textContent: m.list.length ? "No matches" : "Nothing to choose" })]));
 }
-$("eco-btn").onclick = () => { const m = $("eco-menu"); m.hidden = !m.hidden; $("eco-btn").setAttribute("aria-expanded", String(!m.hidden)); };
-document.addEventListener("click", e => { if (!e.target.closest(".multi")) { $("eco-menu").hidden = true; $("eco-btn").setAttribute("aria-expanded", "false"); } });
-document.addEventListener("keydown", e => { if (e.key === "Escape") { $("eco-menu").hidden = true; $("eco-btn").setAttribute("aria-expanded", "false"); } });
+function syncMulti(name, sel, values, onChange) {
+  const counts = {};
+  values.forEach(v => v && (counts[v] = (counts[v] || 0) + 1));
+  const list = Object.keys(counts).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+  [...sel].forEach(v => list.includes(v) || sel.delete(v));   // drop choices this tab/selection doesn't have
+  MULTI[name] = { sel, list, counts, onChange };
+  drawMulti(name);
+  $(name + "-foot").replaceChildren(...(list.length ? [el("button", { class: "clear", type: "button", textContent: "Clear selection", onclick: () => { sel.clear(); onChange(); render(); } })] : []));
+  $(name + "-label").textContent = sel.size === 0 ? "All" : sel.size === 1 ? [...sel][0] : sel.size + " selected";
+  return sel;
+}
+// Dependent filters: ecosystem -> package -> version. Changing one clears the ones below it.
+function syncEco(rows) { return syncMulti("eco", ecoSel, rows.map(r => r.ecosystem), () => { pkgSel.clear(); verSel.clear(); }); }
+function syncPkg(rows, eco) { return syncMulti("pkg", pkgSel, rows.filter(r => inEco(r, eco)).map(r => r.package), () => verSel.clear()); }
+function syncVer(rows, eco, pkg) { return syncMulti("ver", verSel, rows.filter(r => inEco(r, eco) && (!pkg.size || pkg.has(r.package))).map(r => r.version), () => {}); }
+function syncBy(rows) { return syncMulti("by", bySel, rows.map(r => r.resolved_by), () => {}); }
+
+function closeMenus(except) {
+  for (const n of ["eco", "pkg", "ver", "by"]) { if (n === except) continue; $(n + "-menu").hidden = true; $(n + "-btn").setAttribute("aria-expanded", "false"); }
+}
+for (const n of ["eco", "pkg", "ver", "by"]) {
+  $(n + "-btn").onclick = () => { const m = $(n + "-menu"); closeMenus(n); m.hidden = !m.hidden; $(n + "-btn").setAttribute("aria-expanded", String(!m.hidden)); if (!m.hidden) $(n + "-search").focus(); };
+  $(n + "-search").oninput = () => MULTI[n] && drawMulti(n);
+}
+document.addEventListener("click", e => { if (!e.target.closest(".multi")) closeMenus(); });
+document.addEventListener("keydown", e => { if (e.key === "Escape") closeMenus(); });
 function attention(r) {
   if (r.mr_state === "merged") return "MR merged — ticket still To Do";
   if (r.patch === "yes" && !r.mr) return "Patch ready, no MR yet";
   return "";
 }
 function mrKind(r) { return !r.mr ? "none" : (r.mr_state || "unknown"); }
-function syncBy(rows) {
-  const sel = $("byf"), cur = sel.value;
-  const list = [...new Set(rows.map(r => r.resolved_by).filter(Boolean))].sort((a, b) => a.localeCompare(b));
-  sel.replaceChildren(el("option", { value: "", textContent: "All" }), ...list.map(e => el("option", { value: e, textContent: e })));
-  sel.value = list.includes(cur) ? cur : "";
-  return sel.value;
-}
-function filtersActive() { return ecoSel.size > 0 || ["pkg", "ver", "mrf", "patchf", "byf", "attnf"].some(id => $(id).value) || $("q").value.trim(); }
+function filtersActive() { return ecoSel.size + pkgSel.size + verSel.size + bySel.size > 0 || ["mrf", "patchf", "attnf"].some(id => $(id).value) || $("q").value.trim(); }
 
 const match = (q, ...f) => !q || f.join(" ").toLowerCase().includes(q);
 
@@ -360,14 +379,14 @@ function renderTodo() {
   const rows = data.todo; if (!rows) return;
   const q = $("q").value.trim().toLowerCase();
   const eco = syncEco(rows), pkg = syncPkg(rows, eco), ver = syncVer(rows, eco, pkg);
-  const shown = rows.filter(r => inEco(r, eco) && (!pkg || r.package === pkg) && (!ver || r.version === ver)
+  const shown = rows.filter(r => inEco(r, eco) && (!pkg.size || pkg.has(r.package)) && (!ver.size || ver.has(r.version))
     && (!$("mrf").value || mrKind(r) === $("mrf").value)
     && (!$("patchf").value || r.patch === $("patchf").value)
     && (!$("attnf").value || attention(r))
     && match(q, r.key, r.vuln_id, r.ecosystem, r.package, r.version));
   view.todo = shown;
   $("title").textContent = "To Do"; $("subtitle").textContent = "Open vulnerability tickets assigned to you.";
-  const scope = rows.filter(r => inEco(r, eco) && (!pkg || r.package === pkg) && (!ver || r.version === ver));  // cards follow ecosystem/package/version
+  const scope = rows.filter(r => inEco(r, eco) && (!pkg.size || pkg.has(r.package)) && (!ver.size || ver.has(r.version)));  // cards follow ecosystem/package/version
   const patched = scope.filter(r => r.patch === "yes").length, withMr = scope.filter(r => r.mr).length;
   $("stats").replaceChildren(
     statCard("Open tickets", scope.length, "Assigned to you", "var(--accent)"),
@@ -413,13 +432,13 @@ function renderDone() {
   const q = $("q").value.trim().toLowerCase();
   const eco = syncEco(rows), pkg = syncPkg(rows, eco), ver = syncVer(rows, eco, pkg);
   const by = syncBy(rows);
-  const shown = rows.filter(r => inEco(r, eco) && (!pkg || r.package === pkg) && (!ver || r.version === ver)
+  const shown = rows.filter(r => inEco(r, eco) && (!pkg.size || pkg.has(r.package)) && (!ver.size || ver.has(r.version))
     && (!$("mrf").value || mrKind(r) === $("mrf").value)
-    && (!by || r.resolved_by === by)
+    && (!by.size || by.has(r.resolved_by))
     && match(q, r.key, r.resolved_by, r.date, r.package, r.version, r.vuln_id, r.status, r.ecosystem));
   view.done = shown;
   $("title").textContent = "Done"; $("subtitle").textContent = "Recently resolved tickets, newest first.";
-  const scope = rows.filter(r => inEco(r, eco) && (!pkg || r.package === pkg) && (!ver || r.version === ver));  // cards follow ecosystem/package/version
+  const scope = rows.filter(r => inEco(r, eco) && (!pkg.size || pkg.has(r.package)) && (!ver.size || ver.has(r.version)));  // cards follow ecosystem/package/version
   const you = scope.filter(r => r.resolved_by === "You").length, auto = scope.filter(r => /automation/i.test(r.resolved_by)).length;
   $("stats").replaceChildren(
     statCard("Resolved", scope.length, `Last ${$("days").value || 1} day(s)`, "var(--accent)"),
@@ -469,7 +488,7 @@ function show(t) {
   $("tab-todo").classList.toggle("active", t === "todo"); $("tab-done").classList.toggle("active", t === "done");
   $("days-wrap").hidden = t !== "done"; $("stats").replaceChildren();
   $("patch-f").hidden = $("attn-f").hidden = t !== "todo"; $("by-f").hidden = t !== "done";
-  if (t === "todo") $("byf").value = ""; else { $("patchf").value = ""; $("attnf").value = ""; }
+  if (t === "todo") bySel.clear(); else { $("patchf").value = ""; $("attnf").value = ""; }
   load();
 }
 /* ---------- export to txt ---------- */
@@ -507,10 +526,9 @@ $("tab-done").onclick = () => show("done");
 $("refresh").onclick = load;
 $("days").onchange = load; $("project").onchange = () => { data = { todo: null, done: null }; load(); };
 $("q").oninput = render;
-["pkg", "ver", "mrf", "patchf", "byf", "attnf"].forEach(id => $(id).onchange = render);
+["mrf", "patchf", "attnf"].forEach(id => $(id).onchange = render);
 // Changing a higher dropdown resets the ones below it (ecosystem -> package -> version).
-$("pkg").onchange = () => { $("ver").value = ""; render(); };
-$("clear").onclick = () => { ecoSel.clear(); ["pkg", "ver", "mrf", "patchf", "byf", "attnf"].forEach(id => $(id).value = ""); $("q").value = ""; render(); };
+$("clear").onclick = () => { [ecoSel, pkgSel, verSel, bySel].forEach(s => s.clear()); ["eco", "pkg", "ver", "by"].forEach(n => $(n + "-search").value = ""); ["mrf", "patchf", "attnf"].forEach(id => $(id).value = ""); $("q").value = ""; render(); };
 
 (async () => {
   try { const c = await api("/api/config"); $("project").value = c.project; gitlabOk = c.gitlab; } catch (e) {}

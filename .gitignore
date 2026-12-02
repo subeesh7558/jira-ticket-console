@@ -6,3 +6,4 @@ run.txt
 SUMMARY.md
 *.txt.bak
 .DS_Store
+fix_published_by_distro.txt
