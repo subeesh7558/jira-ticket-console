@@ -175,6 +175,7 @@ REPORT_FILES = {
 MAX_REPORT_BYTES = 1_000_000
 TESTS_CACHE_PATH = os.path.join(os.path.dirname(CONFIG_PATH), "test_reports_cache.json")
 TODO_ATTACHMENTS: dict[str, dict] = {}   # ticket key -> {tag: attachment}, from the latest To Do load
+DONE_ATTACHMENTS: dict[str, dict] = {}   # same, from the latest Done load
 TESTS_CACHE: dict[str, dict] = {}        # "<key>|<attachment ids>" -> summary (attachments never change, so this never expires)
 _tests_lock = threading.Lock()
 
@@ -234,12 +235,12 @@ def _download_json(att: dict, jira_url: str, auth: tuple[str, str]):
         return None
 
 
-def build_tests() -> dict:
-    """Summaries keyed by ticket for the tickets of the latest To Do load. A ticket that fails maps to None."""
+def build_tests(tab: str = "todo") -> dict:
+    """Summaries keyed by ticket for the tickets of the latest To Do (or Done) load. A ticket that fails maps to None."""
     jira_url, email, token = todo.load_credentials()
     auth = (email, token)
     with _tests_lock:
-        tickets = {k: dict(v) for k, v in TODO_ATTACHMENTS.items()}
+        tickets = {k: dict(v) for k, v in (DONE_ATTACHMENTS if tab == "done" else TODO_ATTACHMENTS).items()}
 
     def work(item):
         key, atts = item
@@ -310,6 +311,7 @@ def build_done(project: str, days: int) -> list[dict]:
     ) + " ORDER BY key DESC"
     cutoff = dt.date.today() - dt.timedelta(days=days - 1)
     rows = []
+    attachments: dict[str, dict] = {}
     for issue in done.get_done_issues(jira_url, email, token, jql):
         raw = done.done_date(issue)
         try:
@@ -318,6 +320,7 @@ def build_done(project: str, days: int) -> list[dict]:
             continue
         if when.date() < cutoff:
             continue
+        attachments[issue["key"]] = latest_report_attachments(issue["fields"].get("attachment"))
         desc = todo.parse_description_fields(issue["fields"].get("description"))
         rows.append({
             "key": issue["key"],
@@ -334,6 +337,9 @@ def build_done(project: str, days: int) -> list[dict]:
         })
     rows.sort(key=lambda r: r["done_at"], reverse=True)
     add_mr_states(rows)
+    with _tests_lock:
+        DONE_ATTACHMENTS.clear()
+        DONE_ATTACHMENTS.update(attachments)
     return rows
 
 
@@ -387,7 +393,7 @@ class Handler(BaseHTTPRequestHandler):
             if url.path == "/api/todo":
                 return self._json(200, build_todo(project))
             if url.path == "/api/tests":
-                return self._json(200, build_tests())
+                return self._json(200, build_tests(qs.get("tab", ["todo"])[0]))
             if url.path == "/api/done":
                 days = max(1, min(int(qs.get("days", ["1"])[0]), 90))
                 return self._json(200, build_done(project, days))

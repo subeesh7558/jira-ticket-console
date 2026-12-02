@@ -25,7 +25,7 @@ import requests
 from get_todo_tickets import CONFIG_PATH, complete_comments, load_credentials, run_setup  # shared with the To Do script
 
 PAGE_SIZE = 100
-FIELDS = ["summary", "description", "comment", "status", "updated"]
+FIELDS = ["summary", "description", "comment", "status", "updated", "attachment"]
 
 
 # ---------------------------------------------------------------------------

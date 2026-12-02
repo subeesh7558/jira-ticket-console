@@ -262,7 +262,7 @@
       <div class="ms-menu" id="cause-menu" hidden><input class="ms-search" id="cause-search" type="search" placeholder="Search…" autocomplete="off"><div class="ms-list" id="cause-list" role="listbox" aria-multiselectable="true"></div><div class="ms-foot" id="cause-foot"></div></div></div>
     <button class="clear" id="clear">Clear filters</button>
   </div>
-  <div class="legend" id="legend" hidden>
+  <div class="legend" id="legend">
     <span class="lg"><span class="tchip ok">✓</span> Passed</span>
     <span class="lg"><span class="tchip bad">✗</span> Failed</span>
     <span class="lg"><span class="tchip warn">!</span> Could not run (infra error)</span>
@@ -467,7 +467,7 @@ function causesOf(r) {
   for (const s of [t.unit, t.integration]) if (s && (s.before === "error" || s.after === "error")) { const c = causeOf(s.reason); seen.set(c.label, c); }
   return [...seen.values()];
 }
-function testsDetail(r, t) {
+function testsDetail(r, t, cols = 9) {
   const stage = (title, s) => el("div", { class: "tbox" }, el("h4", { textContent: title }),
     kv("Before patch", verdict(s.before, s.before_counts)), kv("After patch", verdict(s.after, s.after_counts)),
     s.regression ? kv("Regression", s.regression.replace(/_/g, " ")) : null,
@@ -483,14 +483,14 @@ function testsDetail(r, t) {
     t.patch_source ? kv("Patch source", t.patch_source) : null,
     t.research_outcome ? kv("Research", t.research_outcome) : null,
     t.reason ? el("p", { class: "treason", textContent: t.reason }) : null);
-  return el("tr", { class: "tdetail" }, el("td", { colSpan: 9 }, el("div", { class: "tgrid" }, stage("Unit tests", t.unit), stage("Integration tests", t.integration), checks, merge)));
+  return el("tr", { class: "tdetail" }, el("td", { colSpan: cols }, el("div", { class: "tgrid" }, stage("Unit tests", t.unit), stage("Integration tests", t.integration), checks, merge)));
 }
-async function loadTests() {
-  testsLoading = true; if (tab === "todo") render();
+async function loadTests(t) {
+  testsLoading = true; render();
   try {
-    data.tests = await api("/api/tests");
+    data.tests = { ...(data.tests || {}), ...(await api("/api/tests?tab=" + t)) };
   } catch (e) { toast("Couldn’t load test reports: " + e.message, true); }
-  finally { testsLoading = false; if (tab === "todo") render(); }
+  finally { testsLoading = false; render(); }
 }
 
 function renderTodo() {
@@ -557,9 +557,13 @@ function renderDone() {
   const q = $("q").value.trim().toLowerCase();
   const eco = syncEco(rows), pkg = syncPkg(rows, eco), ver = syncVer(rows, eco, pkg);
   const by = syncBy(rows);
+  syncGate(rows); syncCause(rows);
   const shown = rows.filter(r => inEco(r, eco) && (!pkg.size || pkg.has(r.package)) && (!ver.size || ver.has(r.version))
     && (!$("mrf").value || mrKind(r) === $("mrf").value)
     && (!by.size || by.has(r.resolved_by))
+    && (!$("testf").value || testState(r) === $("testf").value)
+    && (!causeSel.size || causesOf(r).some(c => causeSel.has(c.label)))
+    && (!gateSel.size || (testsOf(r)?.failed_gates || []).some(g => gateSel.has(g)))
     && match(q, r.key, r.resolved_by, r.date, r.package, r.version, r.vuln_id, r.status, r.ecosystem));
   view.done = shown;
   $("title").textContent = "Done"; $("subtitle").textContent = "Recently resolved tickets, newest first.";
@@ -578,15 +582,17 @@ function renderDone() {
   const cards = Object.keys(groups).sort().reverse().map(d => {
     const rel = d === today ? "Today" : d === yest ? "Yesterday" : "";
     const body = el("tbody");
-    groups[d].forEach(r => body.append(el("tr", {},
+    groups[d].forEach(r => body.append(el("tr", { id: "dr-" + r.key },
       el("td", {}, link(r.url, r.key, "key")), el("td", {}, el("span", { class: "eco", textContent: r.ecosystem || "—" })), el("td", { class: "pkg", textContent: r.package || "—" }), el("td", { class: "ver mono", textContent: r.version || "—" }),
       el("td", {}, who(r.resolved_by)),
       el("td", {}, statusPill(r.status)),
       el("td", { class: "num mono", textContent: new Date(r.done_at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", hour12: true }) }),
+      testsCell(r),
       ...mrCells(r))));
+    groups[d].forEach(r => { const t = testsOf(r); if (t && expanded.has(r.key)) { const row = testsDetail(r, t, 10); body.querySelector(`#dr-${r.key}`)?.after(row); } });
     return el("div", { class: "card" },
       el("div", { class: "card-h day-h" }, el("div", { class: "t" }, rel || d, rel ? el("span", { class: "d", textContent: d }) : null), pill(groups[d].length + " ticket" + (groups[d].length > 1 ? "s" : ""), "plain")),
-      el("div", { class: "scroll" }, el("table", {}, el("thead", {}, el("tr", {}, el("th", { textContent: "Ticket" }), el("th", { textContent: "Ecosystem" }), el("th", { textContent: "Package" }), el("th", { textContent: "Version" }), el("th", { textContent: "Resolved by" }), el("th", { textContent: "Status" }), el("th", { textContent: "Time" }), el("th", { textContent: "MR" }), el("th", {}))), body)));
+      el("div", { class: "scroll" }, el("table", {}, el("thead", {}, el("tr", {}, el("th", { textContent: "Ticket" }), el("th", { textContent: "Ecosystem" }), el("th", { textContent: "Package" }), el("th", { textContent: "Version" }), el("th", { textContent: "Resolved by" }), el("th", { textContent: "Status" }), el("th", { textContent: "Time" }), el("th", { textContent: "Tests" }), el("th", { textContent: "MR" }), el("th", {}))), body)));
   });
   $("content").replaceChildren(...cards);
 }
@@ -602,7 +608,7 @@ async function load() {
     data[t] = await api(t === "todo" ? `/api/todo?project=${proj}` : `/api/done?project=${proj}&days=${Math.max(1, +$("days").value || 1)}`);
     if (my !== reqSeq) return;
     render();
-    if (t === "todo") loadTests();      // fills the Tests column in the background
+    loadTests(t);      // fills the Tests column in the background
     if (t === "todo" && !gitlabOk) notice("Close MR is disabled — run  python3 app.py --setup-gitlab  and restart to enable it.");
   } catch (e) {
     if (my === reqSeq) { $("content").replaceChildren(); $("stats").replaceChildren(); notice("Couldn’t load tickets: " + e.message, true); }
@@ -613,8 +619,9 @@ function show(t) {
   tab = t;
   $("tab-todo").classList.toggle("active", t === "todo"); $("tab-done").classList.toggle("active", t === "done");
   $("days-wrap").hidden = t !== "done"; $("stats").replaceChildren();
-  $("patch-f").hidden = $("attn-f").hidden = $("testf-f").hidden = $("gate-f").hidden = $("cause-f").hidden = t !== "todo"; $("by-f").hidden = t !== "done"; $("legend").hidden = t !== "todo";
-  if (t === "todo") bySel.clear(); else { $("patchf").value = ""; $("attnf").value = ""; $("testf").value = ""; gateSel.clear(); causeSel.clear(); }
+  $("patch-f").hidden = $("attn-f").hidden = t !== "todo"; $("by-f").hidden = t !== "done";
+  if (t === "todo") bySel.clear(); else { $("patchf").value = ""; $("attnf").value = ""; }
+  $("testf").value = ""; gateSel.clear(); causeSel.clear();
   load();
 }
 /* ---------- export to txt ---------- */
