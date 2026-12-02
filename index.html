@@ -47,14 +47,30 @@
   .search { width:240px; }
   .field select { border:0; outline:0; background:transparent; color:var(--fg); font:inherit; font-weight:500; cursor:pointer; max-width:150px; }
   .field select option { background:var(--surface); color:var(--fg); }
-  .filters { display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin-bottom:16px; }
-  .filters .field { box-shadow:none; }
+  .filters { display:grid; grid-template-columns:repeat(auto-fill, minmax(188px, 1fr)); gap:12px; padding:16px; margin-bottom:18px;
+    background:linear-gradient(180deg, var(--surface), color-mix(in srgb, var(--surface) 70%, #000)); border:1px solid var(--line); border-radius:16px; box-shadow:var(--shadow); }
+  .filters .field { flex-direction:column; align-items:stretch; justify-content:center; gap:3px; height:auto; min-height:56px; padding:8px 12px; box-shadow:none; border-radius:11px; background:var(--bg); }
+  .filters .field:hover { border-color:var(--line-strong); }
+  .filters .field > label { font-size:10px; letter-spacing:.09em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .filters .field select { width:100%; max-width:none; font-size:14px; padding:0; margin-left:-2px; }
+  .filters .ms-btn { width:100%; max-width:none; justify-content:space-between; font-size:14px; }
+  .filters .ms-btn span:first-child { flex:1; text-align:left; }
+  .filters .field select { appearance:none; -webkit-appearance:none; background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%239da3b2' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 0 center; padding-right:18px; }
+  .filters .ms-btn .caret { font-size:0; width:12px; height:12px; flex:none; background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%239da3b2' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat center; }
+  .filters-foot { grid-column:1 / -1; display:flex; align-items:flex-start; justify-content:space-between; gap:16px; padding-top:12px; margin-top:2px; border-top:1px solid var(--line); }
   .clear { appearance:none; border:0; background:transparent; color:var(--muted); font:inherit; cursor:pointer; padding:0 6px; }
   .clear:hover { color:var(--accent); }
-  .legend { display:flex; flex-wrap:wrap; align-items:center; gap:8px 16px; margin:0 0 14px; font-size:12px; color:var(--muted); }
+  .legend { font-size:12px; color:var(--muted); flex:1; }
+  .legend summary { cursor:pointer; list-style:none; display:inline-flex; align-items:center; gap:6px; color:var(--muted); font-weight:500; user-select:none; }
+  .legend summary::-webkit-details-marker { display:none; }
+  .legend summary::before { content:"ⓘ"; color:var(--accent); font-size:13px; }
+  .legend summary:hover { color:var(--fg); }
+  .legend-body { display:flex; flex-wrap:wrap; align-items:center; gap:8px 18px; margin-top:12px; }
   .legend .lg { display:inline-flex; align-items:center; gap:6px; }
   .legend b { color:var(--fg); font-weight:600; }
   .legend .lg-sep { flex-basis:100%; height:0; }
+  .filters .clear { padding:4px 10px; border:1px solid var(--line); border-radius:8px; color:var(--muted); white-space:nowrap; }
+  .filters .clear:hover { border-color:var(--accent); color:var(--accent); }
   .attn { display:block; margin-top:4px; }
   .attn .pill { font-size:11px; padding:0 8px; }
   .multi { position:relative; }
@@ -71,8 +87,10 @@
   .ms-none { padding:10px 9px; color:var(--faint); }
   .ms-opt { display:flex; align-items:center; gap:10px; padding:7px 9px; border-radius:7px; cursor:pointer; color:var(--fg); user-select:none; }
   .ms-opt:hover { background:var(--surface-2); }
-  .ms-opt input { accent-color:var(--accent); width:15px; height:15px; margin:0; cursor:pointer; }
-  .ms-opt .c { margin-left:auto; color:var(--faint); font-size:12px; }
+  .ms-opt input { accent-color:var(--accent); width:15px; height:15px; min-width:15px; flex:none; margin:0; cursor:pointer; }
+  .ms-opt > span:nth-child(2) { min-width:0; }
+  .field label.ms-opt { text-transform:none; letter-spacing:0; font-size:13.5px; font-weight:500; color:var(--fg); white-space:normal; overflow:visible; }
+  .ms-opt .c { flex:none; margin-left:auto; color:var(--faint); font-size:12px; }
   .ms-foot { flex:none; border-top:1px solid var(--line); margin-top:4px; padding:6px 9px 2px; }
   .ms-foot:empty { display:none; }
   .tcell { appearance:none; border:0; background:transparent; padding:2px; margin:-2px; cursor:pointer; display:flex; flex-wrap:wrap; gap:4px; align-items:center; max-width:230px; text-align:left; border-radius:8px; color:inherit; font:inherit; }
@@ -275,9 +293,8 @@
     <div class="field multi" id="cause-f"><label for="cause-btn">Could not run because</label>
       <button type="button" class="ms-btn" id="cause-btn" aria-haspopup="listbox" aria-expanded="false"><span id="cause-label">All</span><span class="caret">▾</span></button>
       <div class="ms-menu" id="cause-menu" hidden><input class="ms-search" id="cause-search" type="search" placeholder="Search…" autocomplete="off"><div class="ms-list" id="cause-list" role="listbox" aria-multiselectable="true"></div><div class="ms-foot" id="cause-foot"></div></div></div>
-    <button class="clear" id="clear">Clear filters</button>
-  </div>
-  <div class="legend" id="legend">
+    <div class="filters-foot">
+      <details class="legend" id="legend"><summary>How to read the Tests column</summary><div class="legend-body">
     <span class="lg"><span class="tchip ok">✓</span> Passed</span>
     <span class="lg"><span class="tchip bad">✗</span> Failed</span>
     <span class="lg"><span class="tchip warn">!</span> Could not run (infra error)</span>
@@ -287,6 +304,9 @@
     <span class="lg"><b>Sec</b> security</span>
     <span class="lg"><b>Build</b> build</span>
     <span class="lg">⛔ first blocker for auto-merge (+N = more, click to expand)</span>
+      </div></details>
+      <button class="clear" id="clear">Clear filters</button>
+    </div>
   </div>
   <div class="stats" id="stats"></div>
   <div id="content"></div>
@@ -638,7 +658,7 @@ function renderDone() {
     const rel = d === today ? "Today" : d === yest ? "Yesterday" : "";
     const body = el("tbody");
     groups[d].forEach(r => body.append(el("tr", { id: "dr-" + r.key },
-      el("td", {}, link(r.url, r.key, "key")), el("td", {}, ecoBadge(r.ecosystem)), el("td", { class: "pkg", textContent: r.package || "—" }), el("td", { class: "ver mono", textContent: r.version || "—" }),
+      el("td", {}, link(r.url, r.key, "key"), newPill(r)), el("td", {}, ecoBadge(r.ecosystem)), el("td", { class: "pkg", textContent: r.package || "—" }), el("td", { class: "ver mono", textContent: r.version || "—" }),
       el("td", {}, who(r.resolved_by)),
       el("td", {}, statusPill(r.status)),
       el("td", { class: "num mono", textContent: new Date(r.done_at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", hour12: true }) }),
