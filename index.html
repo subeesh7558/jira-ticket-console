@@ -183,14 +183,23 @@
   .trend .seg { width:100%; } .trend .seg.you { background:var(--ok); } .trend .seg.auto { background:var(--accent-2); } .trend .seg.oth { background:var(--warn); }
   .trend .lbls { display:flex; gap:6px; margin-top:6px; font-size:10.5px; color:var(--faint); } .trend .lbls span { flex:1 1 0; min-width:10px; text-align:center; overflow:hidden; }
   .trend .key { display:flex; gap:14px; font-size:12px; color:var(--muted); } .trend .key i { display:inline-block; width:9px; height:9px; border-radius:2px; margin-right:5px; }
-  .echart { padding:16px 18px 14px; margin-bottom:18px; }
-  .echart h3 { margin:0 0 12px; font-size:13px; font-weight:600; display:flex; align-items:center; gap:14px; flex-wrap:wrap; }
-  .echart h3 .key { display:inline-flex; gap:12px; font-weight:500; font-size:12px; color:var(--muted); }
-  .echart h3 .key i { display:inline-block; width:9px; height:9px; border-radius:2px; margin-right:5px; }
-  .erow { display:grid; grid-template-columns:120px 1fr 36px; align-items:center; gap:12px; padding:4px 6px; margin:0 -6px; border-radius:8px; cursor:pointer; }
-  .erow:hover { background:var(--surface-2); } .erow.on { background:var(--accent-soft); }
-  .erow .track { display:flex; height:16px; border-radius:5px; overflow:hidden; background:color-mix(in srgb, var(--faint) 10%, transparent); }
-  .erow .seg { height:100%; } .erow .n { text-align:right; font-variant-numeric:tabular-nums; font-weight:600; }
+  .etiles { display:grid; grid-template-columns:repeat(auto-fill, minmax(215px, 1fr)); gap:12px; margin-bottom:18px; }
+  .etile { appearance:none; text-align:left; font:inherit; color:var(--fg); cursor:pointer; display:flex; flex-direction:column; gap:10px; padding:14px 16px 14px;
+    background:linear-gradient(180deg, var(--surface), color-mix(in srgb, var(--surface) 70%, #000)); border:1px solid var(--line); border-radius:14px; transition:.15s; }
+  .etile:hover { border-color:var(--line-strong); transform:translateY(-1px); }
+  .etile.on { border-color:var(--accent); box-shadow:0 0 0 3px var(--accent-soft); }
+  .etile .top { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+  .etile .share { font-size:12px; color:var(--faint); font-variant-numeric:tabular-nums; }
+  .etile .num { font-size:30px; font-weight:700; letter-spacing:-.02em; line-height:1; display:flex; align-items:baseline; gap:8px; }
+  .etile .num small { font-size:12px; font-weight:500; color:var(--muted); letter-spacing:0; }
+  .etile .strip { display:flex; gap:2px; height:6px; border-radius:99px; overflow:hidden; }
+  .etile .strip i { display:block; height:100%; }
+  .etile ul { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:4px; font-size:12.5px; color:var(--muted); }
+  .etile li { display:flex; align-items:center; gap:8px; }
+  .etile li b { color:var(--fg); font-weight:600; min-width:14px; font-variant-numeric:tabular-nums; }
+  .etile li .dot { width:7px; height:7px; border-radius:50%; flex:none; }
+  .etiles-h { display:flex; align-items:baseline; gap:10px; margin:0 0 10px; font-size:13px; font-weight:600; }
+  .etiles-h span { font-weight:400; font-size:12px; color:var(--faint); }
   .eco-mark { display:inline-grid; place-items:center; min-width:18px; height:18px; padding:0 4px; border-radius:5px; font-size:10px; font-weight:800; line-height:1; color:var(--c); background:color-mix(in srgb, var(--c) 18%, transparent); border:1px solid color-mix(in srgb, var(--c) 40%, transparent); }
   .eco { display:inline-flex; align-items:center; gap:7px; }
   .eco-opt { display:inline-flex; align-items:center; gap:8px; }
@@ -481,25 +490,26 @@ function mrCells(r) {
 }
 
 /* ---------- ecosystem chart ---------- */
-const TEST_SEGS = [["passed", "Passed", "var(--ok)"], ["failed", "Failed", "var(--bad)"], ["error", "Could not run", "var(--warn)"], ["pending", "After-tests pending", "var(--accent)"], ["unknown", "No report", "var(--faint)"]];
-const WHO_SEGS = [["you", "You", "var(--ok)"], ["auto", "Automation", "var(--accent-2)"], ["oth", "Others", "var(--warn)"]];
+const TEST_SEGS = [["passed", "tests passed", "var(--ok)"], ["failed", "tests failed", "var(--bad)"], ["error", "could not run", "var(--warn)"], ["pending", "waiting for after-tests", "var(--accent)"], ["unknown", "no report", "var(--faint)"]];
+const WHO_SEGS = [["you", "closed by you", "var(--ok)"], ["auto", "closed by automation", "var(--accent-2)"], ["oth", "closed by others", "var(--warn)"]];
 const whoKind = r => r.resolved_by === "You" ? "you" : /automation/i.test(r.resolved_by) ? "auto" : "oth";
-function ecoChart(rows, title, segs, segOf) {
+function ecoChart(rows, title, segs, segOf, unit) {
   const by = {};
-  rows.forEach(r => { const e = r.ecosystem || "unknown"; ((by[e] ||= {})[segOf(r)] = (by[e][segOf(r)] || 0) + 1); by[e].total = (by[e].total || 0) + 1; });
+  rows.forEach(r => { const e = r.ecosystem || "unknown", k = segOf(r); (by[e] ||= { total: 0 }); by[e][k] = (by[e][k] || 0) + 1; by[e].total++; });
   const names = Object.keys(by).sort((a, b) => by[b].total - by[a].total || a.localeCompare(b));
   if (!names.length) return $("ecochart").replaceChildren();
-  const max = by[names[0]].total;
-  const card = el("div", { class: "card echart" }, el("h3", {}, title,
-    el("span", { class: "key" }, ...segs.map(([, label, color]) => el("span", {}, el("i", { style: `background:${color}` }), label)))));
+  const all = rows.length;
+  const tiles = el("div", { class: "etiles" });
   for (const e of names) {
-    const track = el("div", { class: "track" });
-    segs.forEach(([k, label, color]) => { const n = by[e][k] || 0; if (n) track.append(el("div", { class: "seg", style: `width:${n / max * 100}%;background:${color}`, title: `${e} — ${label}: ${n}` })); });
-    card.append(el("div", { class: "erow" + (ecoSel.has(e) ? " on" : ""), title: "Click to filter by " + e,
+    const d = by[e], on = segs.filter(([k]) => d[k]);
+    tiles.append(el("button", { type: "button", class: "etile" + (ecoSel.has(e) ? " on" : ""), title: ecoSel.has(e) ? "Click to remove the " + e + " filter" : "Click to show only " + e,
       onclick: () => { ecoSel.has(e) ? ecoSel.delete(e) : ecoSel.add(e); pkgSel.clear(); verSel.clear(); render(); } },
-      el("span", { class: "eco" }, ecoMark(e), e), track, el("span", { class: "n", textContent: by[e].total })));
+      el("div", { class: "top" }, el("span", { class: "eco" }, ecoMark(e), e), el("span", { class: "share", textContent: Math.round(d.total / all * 100) + "%" })),
+      el("div", { class: "num" }, String(d.total), el("small", { textContent: unit + (d.total === 1 ? "" : "s") })),
+      el("div", { class: "strip" }, ...on.map(([k, , color]) => el("i", { style: `flex:${d[k]};background:${color}` }))),
+      el("ul", {}, ...on.map(([k, label, color]) => el("li", {}, el("span", { class: "dot", style: `background:${color}` }), el("b", { textContent: d[k] }), label)))));
   }
-  $("ecochart").replaceChildren(card);
+  $("ecochart").replaceChildren(el("div", { class: "etiles-h" }, title, el("span", { textContent: "click a card to filter" })), tiles);
 }
 
 /* ---------- sorting, readiness ---------- */
@@ -619,7 +629,7 @@ function renderTodo() {
     statCard("Patch ready", patched, `${scope.length - patched} still missing`, "var(--ok)"),
     statCard("MR opened", withMr, `${scope.length - withMr} without an MR`, "var(--accent-2)"),
     statCard("Needs attention", scope.filter(attention).length, "Merged MR or patch without MR", "var(--warn)"));
-  ecoChart(rows, "Tickets by ecosystem", TEST_SEGS, testState);
+  ecoChart(rows, "By ecosystem", TEST_SEGS, testState, "ticket");
   $("n-todo").textContent = rows.length;
   if (!shown.length) return $("content").replaceChildren(empty(rows.length ? "No matches" : "Inbox zero", rows.length ? "Try a different filter." : "No tickets in To Do."));
 
@@ -681,7 +691,7 @@ function renderDone() {
     statCard("By you", you, "Manual transitions", "var(--ok)"),
     statCard("By automation", auto, "Closed by Jira Automation", "var(--accent-2)"),
     statCard("By others", scope.length - you - auto, "Teammates", "var(--warn)"));
-  ecoChart(rows, "Resolved by ecosystem", WHO_SEGS, whoKind);
+  ecoChart(rows, "By ecosystem", WHO_SEGS, whoKind, "ticket");
   $("n-done").textContent = rows.length;
   if (!shown.length) return $("content").replaceChildren(empty(rows.length ? "No matches" : "Nothing yet", rows.length ? "Try a different filter." : "No tickets resolved in this window."));
 
