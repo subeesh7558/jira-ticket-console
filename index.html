@@ -176,6 +176,7 @@
   .pill.bad { background:var(--bad-soft); color:var(--bad); }
   th.sortable { cursor:pointer; user-select:none; } th.sortable:hover { color:var(--fg); }
   th .arr { margin-left:4px; font-size:10px; color:var(--accent); }
+  .asg { white-space:nowrap; } .asg .when { font-weight:500; } .asg .ago { font-size:12px; color:var(--faint); margin-top:1px; }
   .newpill { display:inline-block; margin-left:6px; padding:0 7px; border-radius:99px; font-size:10.5px; font-weight:700; background:var(--accent-soft); color:var(--accent); vertical-align:middle; }
   .trend { padding:14px 18px 16px; margin-bottom:16px; }
   .trend .bars { display:flex; align-items:flex-end; gap:6px; height:92px; margin-top:12px; }
@@ -517,7 +518,7 @@ const TEST_RANK = { failed: 0, error: 1, pending: 2, unknown: 3, passed: 4 };
 const SORTERS = {
   ticket: r => +(r.key.split("-")[1] || 0), vuln: r => r.vuln_id || "", eco: r => r.ecosystem || "", pkg: r => (r.package || "").toLowerCase(),
   ver: r => r.version || "", patch: r => r.patch === "yes" ? 1 : 0, tests: r => TEST_RANK[testState(r)] ?? 3, mr: r => ({ opened: 0, merged: 1, closed: 2, none: 3 })[mrKind(r)] ?? 4,
-  by: r => r.resolved_by || "", status: r => r.status || "", time: r => r.done_at || "",
+  by: r => r.resolved_by || "", status: r => r.status || "", time: r => r.done_at || "", assigned: r => r.assigned_at || "",
 };
 function sortRows(rows, t) {
   const s = sortBy[t]; if (!s) return rows;
@@ -530,6 +531,19 @@ function sortTh(label, key, t) {
     label, on ? el("span", { class: "arr", textContent: s.dir === "asc" ? "▲" : "▼" }) : null);
 }
 const ready = r => testState(r) === "passed" && !(testsOf(r)?.failed_gates || []).length && mrKind(r) === "opened";   // tests pass, nothing blocking, MR open
+// "Dec 2, 5:30 PM" plus how long ago, for when a ticket was assigned to you.
+function ago(iso) {
+  const m = Math.round((Date.now() - new Date(iso)) / 60000);
+  if (!(m >= 0)) return "";
+  return m < 60 ? m + "m ago" : m < 1440 ? Math.floor(m / 60) + "h ago" : Math.floor(m / 1440) + "d ago";
+}
+function assignedCell(r) {
+  const d = r.assigned_at ? new Date(r.assigned_at) : null;
+  if (!d || isNaN(d)) return el("td", {}, el("span", { class: "none", textContent: "—" }));
+  return el("td", { class: "asg", title: d.toLocaleString("en-US") },
+    el("div", { class: "when", textContent: d.toLocaleDateString("en-US", { month: "short", day: "numeric" }) + ", " + d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", hour12: true }) }),
+    el("div", { class: "ago", textContent: ago(r.assigned_at) }));
+}
 const newPill = r => newKeys.has(r.key) ? el("span", { class: "newpill", textContent: "New" }) : null;
 
 /* ---------- test reports ---------- */
@@ -580,7 +594,7 @@ function causesOf(r) {
   for (const s of [t.unit, t.integration]) if (s && (s.before === "error" || s.after === "error")) { const c = causeOf(s.reason); seen.set(c.label, c); }
   return [...seen.values()];
 }
-function testsDetail(r, t, cols = 9) {
+function testsDetail(r, t, cols = 10) {
   const stage = (title, s) => el("div", { class: "tbox" }, el("h4", { textContent: title }),
     kv("Before patch", verdict(s.before, s.before_counts)), kv("After patch", verdict(s.after, s.after_counts)),
     s.regression ? kv("Regression", s.regression.replace(/_/g, " ")) : null,
@@ -637,6 +651,7 @@ function renderTodo() {
   for (const r of shown) {
     body.append(el("tr", {},
       el("td", {}, link(r.url, r.key, "key"), newPill(r), attention(r) ? el("span", { class: "attn", title: attention(r) }, pill("Attention", "warn")) : null),
+      assignedCell(r),
       el("td", { class: "mono", textContent: r.vuln_id }),
       el("td", {}, ecoBadge(r.ecosystem)),
       el("td", { class: "pkg", textContent: r.package }),
@@ -647,7 +662,7 @@ function renderTodo() {
     const t = testsOf(r);
     if (t && expanded.has(r.key)) body.append(testsDetail(r, t));
   }
-  const head = [sortTh("Ticket", "ticket", "todo"), sortTh("Vulnerability", "vuln", "todo"), sortTh("Ecosystem", "eco", "todo"), sortTh("Package", "pkg", "todo"), sortTh("Version", "ver", "todo"),
+  const head = [sortTh("Ticket", "ticket", "todo"), sortTh("Assigned", "assigned", "todo"), sortTh("Vulnerability", "vuln", "todo"), sortTh("Ecosystem", "eco", "todo"), sortTh("Package", "pkg", "todo"), sortTh("Version", "ver", "todo"),
     sortTh("Patch", "patch", "todo"), sortTh("Tests", "tests", "todo"), sortTh("MR", "mr", "todo"), el("th")];
   $("content").replaceChildren(el("div", { class: "card" },
     el("div", { class: "card-h" }, el("h2", { textContent: "Tickets" }), pill(shown.length + (filtersActive() ? " of " + rows.length : ""), "plain")),
@@ -795,8 +810,8 @@ function testsText(r) {
 function buildTxt() {
   const rows = view[tab];
   if (tab === "todo") {
-    const body = rows.map(r => [r.url, r.vuln_id, r.ecosystem, r.package, r.version, r.patch === "yes" ? "Patch is in Jira attachment" : "No patch in Jira attachment", testsText(r)]);
-    return textTable(["Jira Ticket", "Vulnerability ID", "Ecosystem", "Package Name", "Vulnerable Version", "Patch", "Tests"], body) + `\n\nTotal: ${rows.length} ticket(s) in To Do\n`;
+    const body = rows.map(r => [r.url, r.assigned_at ? new Date(r.assigned_at).toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit", hour12: true }) : "", r.vuln_id, r.ecosystem, r.package, r.version, r.patch === "yes" ? "Patch is in Jira attachment" : "No patch in Jira attachment", testsText(r)]);
+    return textTable(["Jira Ticket", "Assigned", "Vulnerability ID", "Ecosystem", "Package Name", "Vulnerable Version", "Patch", "Tests"], body) + `\n\nTotal: ${rows.length} ticket(s) in To Do\n`;
   }
   const today = new Date().toLocaleDateString("sv"), yest = new Date(Date.now() - 864e5).toLocaleDateString("sv");
   const groups = {}; rows.forEach(r => (groups[r.date] ||= []).push(r));

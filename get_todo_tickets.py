@@ -22,7 +22,7 @@ import requests
 
 PAGE_SIZE = 100
 CONFIG_PATH = os.path.expanduser("~/.config/jira-pull-script/config")
-FIELDS = ["summary", "description", "project", "assignee", "priority", "updated", "attachment", "comment"]
+FIELDS = ["summary", "description", "project", "assignee", "priority", "created", "updated", "attachment", "comment"]
 
 
 def run_setup() -> None:
