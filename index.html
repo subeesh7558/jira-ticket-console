@@ -183,6 +183,14 @@
   .trend .seg { width:100%; } .trend .seg.you { background:var(--ok); } .trend .seg.auto { background:var(--accent-2); } .trend .seg.oth { background:var(--warn); }
   .trend .lbls { display:flex; gap:6px; margin-top:6px; font-size:10.5px; color:var(--faint); } .trend .lbls span { flex:1 1 0; min-width:10px; text-align:center; overflow:hidden; }
   .trend .key { display:flex; gap:14px; font-size:12px; color:var(--muted); } .trend .key i { display:inline-block; width:9px; height:9px; border-radius:2px; margin-right:5px; }
+  .echart { padding:16px 18px 14px; margin-bottom:18px; }
+  .echart h3 { margin:0 0 12px; font-size:13px; font-weight:600; display:flex; align-items:center; gap:14px; flex-wrap:wrap; }
+  .echart h3 .key { display:inline-flex; gap:12px; font-weight:500; font-size:12px; color:var(--muted); }
+  .echart h3 .key i { display:inline-block; width:9px; height:9px; border-radius:2px; margin-right:5px; }
+  .erow { display:grid; grid-template-columns:120px 1fr 36px; align-items:center; gap:12px; padding:4px 6px; margin:0 -6px; border-radius:8px; cursor:pointer; }
+  .erow:hover { background:var(--surface-2); } .erow.on { background:var(--accent-soft); }
+  .erow .track { display:flex; height:16px; border-radius:5px; overflow:hidden; background:color-mix(in srgb, var(--faint) 10%, transparent); }
+  .erow .seg { height:100%; } .erow .n { text-align:right; font-variant-numeric:tabular-nums; font-weight:600; }
   .eco-mark { display:inline-grid; place-items:center; min-width:18px; height:18px; padding:0 4px; border-radius:5px; font-size:10px; font-weight:800; line-height:1; color:var(--c); background:color-mix(in srgb, var(--c) 18%, transparent); border:1px solid color-mix(in srgb, var(--c) 40%, transparent); }
   .eco { display:inline-flex; align-items:center; gap:7px; }
   .eco-opt { display:inline-flex; align-items:center; gap:8px; }
@@ -309,6 +317,7 @@
     </div>
   </div>
   <div class="stats" id="stats"></div>
+  <div id="ecochart"></div>
   <div id="content"></div>
 </main>
 <div class="toasts" id="toasts"></div>
@@ -471,6 +480,28 @@ function mrCells(r) {
   return [mr, act];
 }
 
+/* ---------- ecosystem chart ---------- */
+const TEST_SEGS = [["passed", "Passed", "var(--ok)"], ["failed", "Failed", "var(--bad)"], ["error", "Could not run", "var(--warn)"], ["pending", "After-tests pending", "var(--accent)"], ["unknown", "No report", "var(--faint)"]];
+const WHO_SEGS = [["you", "You", "var(--ok)"], ["auto", "Automation", "var(--accent-2)"], ["oth", "Others", "var(--warn)"]];
+const whoKind = r => r.resolved_by === "You" ? "you" : /automation/i.test(r.resolved_by) ? "auto" : "oth";
+function ecoChart(rows, title, segs, segOf) {
+  const by = {};
+  rows.forEach(r => { const e = r.ecosystem || "unknown"; ((by[e] ||= {})[segOf(r)] = (by[e][segOf(r)] || 0) + 1); by[e].total = (by[e].total || 0) + 1; });
+  const names = Object.keys(by).sort((a, b) => by[b].total - by[a].total || a.localeCompare(b));
+  if (!names.length) return $("ecochart").replaceChildren();
+  const max = by[names[0]].total;
+  const card = el("div", { class: "card echart" }, el("h3", {}, title,
+    el("span", { class: "key" }, ...segs.map(([, label, color]) => el("span", {}, el("i", { style: `background:${color}` }), label)))));
+  for (const e of names) {
+    const track = el("div", { class: "track" });
+    segs.forEach(([k, label, color]) => { const n = by[e][k] || 0; if (n) track.append(el("div", { class: "seg", style: `width:${n / max * 100}%;background:${color}`, title: `${e} — ${label}: ${n}` })); });
+    card.append(el("div", { class: "erow" + (ecoSel.has(e) ? " on" : ""), title: "Click to filter by " + e,
+      onclick: () => { ecoSel.has(e) ? ecoSel.delete(e) : ecoSel.add(e); pkgSel.clear(); verSel.clear(); render(); } },
+      el("span", { class: "eco" }, ecoMark(e), e), track, el("span", { class: "n", textContent: by[e].total })));
+  }
+  $("ecochart").replaceChildren(card);
+}
+
 /* ---------- sorting, readiness ---------- */
 const TEST_RANK = { failed: 0, error: 1, pending: 2, unknown: 3, passed: 4 };
 const SORTERS = {
@@ -588,6 +619,7 @@ function renderTodo() {
     statCard("Patch ready", patched, `${scope.length - patched} still missing`, "var(--ok)"),
     statCard("MR opened", withMr, `${scope.length - withMr} without an MR`, "var(--accent-2)"),
     statCard("Needs attention", scope.filter(attention).length, "Merged MR or patch without MR", "var(--warn)"));
+  ecoChart(rows, "Tickets by ecosystem", TEST_SEGS, testState);
   $("n-todo").textContent = rows.length;
   if (!shown.length) return $("content").replaceChildren(empty(rows.length ? "No matches" : "Inbox zero", rows.length ? "Try a different filter." : "No tickets in To Do."));
 
@@ -649,6 +681,7 @@ function renderDone() {
     statCard("By you", you, "Manual transitions", "var(--ok)"),
     statCard("By automation", auto, "Closed by Jira Automation", "var(--accent-2)"),
     statCard("By others", scope.length - you - auto, "Teammates", "var(--warn)"));
+  ecoChart(rows, "Resolved by ecosystem", WHO_SEGS, whoKind);
   $("n-done").textContent = rows.length;
   if (!shown.length) return $("content").replaceChildren(empty(rows.length ? "No matches" : "Nothing yet", rows.length ? "Try a different filter." : "No tickets resolved in this window."));
 
@@ -671,7 +704,7 @@ function renderDone() {
   });
   const days = Object.keys(groups).sort();
   if (days.length > 1) {   // per-day trend: who closed what
-    const kind = r => r.resolved_by === "You" ? "you" : /automation/i.test(r.resolved_by) ? "auto" : "oth";
+    const kind = whoKind;
     const max = Math.max(...days.map(d => groups[d].length));
     const bars = el("div", { class: "bars" }), lbls = el("div", { class: "lbls" });
     for (const d of days) {
@@ -729,7 +762,7 @@ async function load(silent) {
 function show(t, keep) {
   tab = t;
   $("tab-todo").classList.toggle("active", t === "todo"); $("tab-done").classList.toggle("active", t === "done");
-  $("days-wrap").hidden = t !== "done"; $("stats").replaceChildren();
+  $("days-wrap").hidden = t !== "done"; $("stats").replaceChildren(); $("ecochart").replaceChildren();
   $("patch-f").hidden = $("attn-f").hidden = t !== "todo"; $("by-f").hidden = t !== "done";
   if (!keep) {
     if (t === "todo") bySel.clear(); else { $("patchf").value = ""; $("attnf").value = ""; }
