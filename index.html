@@ -177,6 +177,22 @@
   th.sortable { cursor:pointer; user-select:none; } th.sortable:hover { color:var(--fg); }
   th .arr { margin-left:4px; font-size:10px; color:var(--accent); }
   .asg { white-space:nowrap; } .asg .when { font-weight:500; } .asg .ago { font-size:12px; color:var(--faint); margin-top:1px; }
+  .patch-btn { appearance:none; display:inline-flex; align-items:center; gap:6px; font:inherit; font-size:12px; font-weight:600; padding:3px 11px 3px 9px; border-radius:99px; cursor:pointer;
+    color:var(--ok); background:var(--ok-soft); border:1px solid color-mix(in srgb, var(--ok) 35%, transparent); transition:.15s; }
+  .patch-btn:hover { background:color-mix(in srgb, var(--ok) 28%, transparent); transform:translateY(-1px); }
+  .patch-btn svg { width:13px; height:13px; }
+  .modal.pview { max-width:min(1100px, 96vw); width:100%; max-height:90vh; display:flex; flex-direction:column; padding:0; overflow:hidden; }
+  .pview .ph { display:flex; align-items:center; gap:10px; padding:14px 18px; border-bottom:1px solid var(--line); }
+  .pview .ph h3 { margin:0; font-size:15px; flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .pview .ph .meta { color:var(--faint); font-size:12px; white-space:nowrap; }
+  .pview pre { margin:0; padding:12px 0; overflow:auto; font:12.5px/1.55 "JetBrains Mono", ui-monospace, Menlo, monospace; tab-size:4; }
+  .pview .dl { display:block; padding:0 18px; white-space:pre; min-width:max-content; }
+  .pview .dl.add { background:color-mix(in srgb, var(--ok) 14%, transparent); color:var(--ok); }
+  .pview .dl.del { background:color-mix(in srgb, var(--bad) 14%, transparent); color:var(--bad); }
+  .pview .dl.hunk { background:var(--accent-soft); color:var(--accent); }
+  .pview .dl.file { color:var(--fg); font-weight:700; margin-top:8px; }
+  .pview .dl.ctx { color:var(--muted); }
+  .pview .pf { display:flex; gap:10px; align-items:center; padding:10px 18px; border-top:1px solid var(--line); color:var(--faint); font-size:12px; }
   .newpill { display:inline-block; margin-left:6px; padding:0 7px; border-radius:99px; font-size:10.5px; font-weight:700; background:var(--accent-soft); color:var(--accent); vertical-align:middle; }
   .trend { padding:14px 18px 16px; margin-bottom:16px; }
   .trend .bars { display:flex; align-items:flex-end; gap:6px; height:92px; margin-top:12px; }
@@ -252,6 +268,7 @@
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <symbol id="i-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
   <symbol id="i-refresh" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 4v5h-5"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h4"/></symbol>
   <symbol id="i-ext" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6"/><path d="M20 4 10 14"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></symbol>
   <symbol id="i-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11"/><path d="m7 11 5 5 5-5"/><path d="M5 20h14"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5 9-10"/></symbol>
@@ -544,6 +561,7 @@ function assignedCell(r) {
     el("div", { class: "when", textContent: d.toLocaleDateString("en-US", { month: "short", day: "numeric" }) + ", " + d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", hour12: true }) }),
     el("div", { class: "ago", textContent: ago(r.assigned_at) }));
 }
+const patchCell = r => el("td", {}, r.patch === "yes" ? (r.has_patch_file ? el("button", { class: "patch-btn", type: "button", title: "View the patch", onclick: () => viewPatch(r) }, icon("i-file"), "View") : pill("Ready", "ok")) : pill("Missing", "off"));
 const newPill = r => newKeys.has(r.key) ? el("span", { class: "newpill", textContent: "New" }) : null;
 
 /* ---------- test reports ---------- */
@@ -656,7 +674,7 @@ function renderTodo() {
       el("td", {}, ecoBadge(r.ecosystem)),
       el("td", { class: "pkg", textContent: r.package }),
       el("td", { class: "ver mono", textContent: r.version }),
-      el("td", {}, r.patch === "yes" ? pill("Ready", "ok") : pill("Missing", "off")),
+      patchCell(r),
       testsCell(r),
       ...mrCells(r)));
     const t = testsOf(r);
@@ -692,6 +710,7 @@ function renderDone() {
   let shown = rows.filter(r => inEco(r, eco) && (!pkg.size || pkg.has(r.package)) && (!ver.size || ver.has(r.version))
     && (!$("mrf").value || mrKind(r) === $("mrf").value)
     && (!by.size || by.has(r.resolved_by))
+    && (!$("patchf").value || r.patch === $("patchf").value)
     && (!$("testf").value || testState(r) === $("testf").value)
     && (!causeSel.size || causesOf(r).some(c => causeSel.has(c.label)))
     && (!gateSel.size || (testsOf(r)?.failed_gates || []).some(g => gateSel.has(g)))
@@ -720,12 +739,13 @@ function renderDone() {
       el("td", {}, who(r.resolved_by)),
       el("td", {}, statusPill(r.status)),
       el("td", { class: "num mono", textContent: new Date(r.done_at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", hour12: true }) }),
+      patchCell(r),
       testsCell(r),
       ...mrCells(r))));
-    groups[d].forEach(r => { const t = testsOf(r); if (t && expanded.has(r.key)) { const row = testsDetail(r, t, 10); body.querySelector(`#dr-${r.key}`)?.after(row); } });
+    groups[d].forEach(r => { const t = testsOf(r); if (t && expanded.has(r.key)) { const row = testsDetail(r, t, 11); body.querySelector(`#dr-${r.key}`)?.after(row); } });
     return el("div", { class: "card" },
       el("div", { class: "card-h day-h" }, el("div", { class: "t" }, rel || d, rel ? el("span", { class: "d", textContent: d }) : null), pill(groups[d].length + " ticket" + (groups[d].length > 1 ? "s" : ""), "plain")),
-      el("div", { class: "scroll" }, el("table", {}, el("thead", {}, el("tr", {}, sortTh("Ticket", "ticket", "done"), sortTh("Ecosystem", "eco", "done"), sortTh("Package", "pkg", "done"), sortTh("Version", "ver", "done"), sortTh("Resolved by", "by", "done"), sortTh("Status", "status", "done"), sortTh("Time", "time", "done"), sortTh("Tests", "tests", "done"), sortTh("MR", "mr", "done"), el("th"))), body)));
+      el("div", { class: "scroll" }, el("table", {}, el("thead", {}, el("tr", {}, sortTh("Ticket", "ticket", "done"), sortTh("Ecosystem", "eco", "done"), sortTh("Package", "pkg", "done"), sortTh("Version", "ver", "done"), sortTh("Resolved by", "by", "done"), sortTh("Status", "status", "done"), sortTh("Time", "time", "done"), sortTh("Patch", "patch", "done"), sortTh("Tests", "tests", "done"), sortTh("MR", "mr", "done"), el("th"))), body)));
   });
   const days = Object.keys(groups).sort();
   if (days.length > 1) {   // per-day trend: who closed what
@@ -788,12 +808,39 @@ function show(t, keep) {
   tab = t;
   $("tab-todo").classList.toggle("active", t === "todo"); $("tab-done").classList.toggle("active", t === "done");
   $("days-wrap").hidden = t !== "done"; $("stats").replaceChildren(); $("ecochart").replaceChildren();
-  $("patch-f").hidden = $("attn-f").hidden = t !== "todo"; $("by-f").hidden = t !== "done";
+  $("attn-f").hidden = t !== "todo"; $("by-f").hidden = t !== "done";
   if (!keep) {
-    if (t === "todo") bySel.clear(); else { $("patchf").value = ""; $("attnf").value = ""; }
+    if (t === "todo") bySel.clear(); else $("attnf").value = "";
     $("testf").value = ""; gateSel.clear(); causeSel.clear();
   }
   load();
+}
+/* ---------- patch viewer ---------- */
+function closePatch() { document.querySelector(".overlay.pv")?.remove(); document.removeEventListener("keydown", patchKey); }
+const patchKey = e => { if (e.key === "Escape") closePatch(); };
+async function viewPatch(r) {
+  closePatch();
+  const body = el("div", { class: "none", style: "padding:28px 18px", textContent: "Loading patch…" });
+  const title = el("h3", { textContent: r.package ? `${r.key} · ${r.package} ${r.version}` : r.key });
+  const modal = el("div", { class: "modal pview", role: "dialog", "aria-label": "Patch" }, el("div", { class: "ph" }, title,
+    el("span", { class: "meta", id: "pmeta" }), el("button", { class: "btn", type: "button", id: "pcopy", textContent: "Copy", disabled: true }),
+    el("button", { class: "btn", type: "button", id: "pdl", textContent: "Download", disabled: true }), el("button", { class: "btn", type: "button", textContent: "Close", onclick: closePatch })), body);
+  const ov = el("div", { class: "overlay pv", onclick: e => { if (e.target === ov) closePatch(); } }, modal);
+  document.body.append(ov); document.addEventListener("keydown", patchKey);
+  try {
+    const p = await api("/api/patch?key=" + encodeURIComponent(r.key));
+    const pre = el("pre"); let adds = 0, dels = 0;
+    for (const line of p.text.split("\n")) {
+      const cls = /^(diff |index |--- |\+\+\+ )/.test(line) ? (/^(---|\+\+\+) /.test(line) ? "file" : "ctx") : line.startsWith("@@") ? "hunk" : line.startsWith("+") ? "add" : line.startsWith("-") ? "del" : "ctx";
+      if (cls === "add") adds++; else if (cls === "del") dels++;
+      pre.append(el("span", { class: "dl " + cls, textContent: line || " " }));
+    }
+    body.replaceWith(pre);
+    $("pmeta").textContent = `${p.filename} · +${adds} −${dels}` + (p.truncated ? " · truncated at 1 MB" : "");
+    $("pcopy").disabled = $("pdl").disabled = false;
+    $("pcopy").onclick = async () => { try { await navigator.clipboard.writeText(p.text); toast("Patch copied"); } catch (e) { toast("Couldn’t copy", true); } };
+    $("pdl").onclick = () => { const u = URL.createObjectURL(new Blob([p.text], { type: "text/plain" })); const a = el("a", { href: u, download: p.filename || "patch.patch" }); document.body.append(a); a.click(); a.remove(); URL.revokeObjectURL(u); };
+  } catch (e) { body.textContent = "Couldn’t load the patch: " + e.message; }
 }
 /* ---------- export to txt ---------- */
 function textTable(headers, rows) {
@@ -818,8 +865,8 @@ function buildTxt() {
   const parts = Object.keys(groups).sort().reverse().map(d => {
     const rel = d === today ? "  (Today)" : d === yest ? "  (Yesterday)" : "";
     const body = groups[d].map(r => [r.url, r.vuln_id, r.ecosystem, r.package, r.version, r.resolved_by, r.status,
-      new Date(r.done_at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", hour12: true }), testsText(r)]);
-    return `--- ${d}${rel}  (${groups[d].length} ticket(s)) ---\n` + textTable(["Jira Ticket", "Vulnerability ID", "Ecosystem", "Package Name", "Vulnerable Version", "Resolved By", "Status", "Time", "Tests"], body);
+      new Date(r.done_at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", hour12: true }), r.patch === "yes" ? "Patch is in Jira attachment" : "No patch in Jira attachment", testsText(r)]);
+    return `--- ${d}${rel}  (${groups[d].length} ticket(s)) ---\n` + textTable(["Jira Ticket", "Vulnerability ID", "Ecosystem", "Package Name", "Vulnerable Version", "Resolved By", "Status", "Time", "Patch", "Tests"], body);
   });
   return parts.join("\n\n") + `\n\nTotal: ${rows.length} ticket(s)\n`;
 }

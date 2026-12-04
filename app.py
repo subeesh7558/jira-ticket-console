@@ -175,6 +175,8 @@ REPORT_FILES = {
 MAX_REPORT_BYTES = 1_000_000
 TESTS_CACHE_PATH = os.path.join(os.path.dirname(CONFIG_PATH), "test_reports_cache.json")
 TODO_ATTACHMENTS: dict[str, dict] = {}   # ticket key -> {tag: attachment}, from the latest To Do load
+PATCH_FILES: dict[str, dict] = {}         # ticket key -> its patch attachment, from the latest To Do load (only these can be fetched)
+DONE_PATCH_FILES: dict[str, dict] = {}    # same, from the latest Done load
 DONE_ATTACHMENTS: dict[str, dict] = {}   # same, from the latest Done load
 TESTS_CACHE: dict[str, dict] = {}        # "<key>|<attachment ids>" -> summary (attachments never change, so this never expires)
 _tests_lock = threading.Lock()
@@ -233,6 +235,33 @@ def _download_json(att: dict, jira_url: str, auth: tuple[str, str]):
         return json.loads(body)
     except ValueError:
         return None
+
+
+def patch_attachment(attachments, vuln_id: str) -> dict | None:
+    """Newest attachment named patches_<vuln id>.patch."""
+    expected = f"patches_{vuln_id}.patch"
+    found = [a for a in attachments or [] if isinstance(a, dict) and a.get("filename") == expected]
+    return max(found, key=lambda a: str(a.get("created") or "")) if found else None
+
+
+def fetch_patch(key: str) -> dict | None:
+    """Text of the patch attached to a ticket from the latest To Do load. None if that ticket has no patch."""
+    with _tests_lock:
+        att = PATCH_FILES.get(key) or DONE_PATCH_FILES.get(key)
+    if not att:
+        return None
+    jira_url, email, token = todo.load_credentials()
+    url = att.get("content", "")
+    if urllib.parse.urlparse(url).netloc.lower() != urllib.parse.urlparse(jira_url).netloc.lower():
+        return None                                           # never send credentials anywhere but Jira
+    r = requests.get(url, auth=(email, token), timeout=60, stream=True)
+    try:
+        r.raise_for_status()
+        body = r.raw.read(MAX_REPORT_BYTES + 1, decode_content=True)
+    finally:
+        r.close()
+    return {"filename": att.get("filename", ""), "size": att.get("size"), "truncated": len(body) > MAX_REPORT_BYTES,
+            "text": body[:MAX_REPORT_BYTES].decode("utf-8", errors="replace")}
 
 
 def build_tests(tab: str = "todo") -> dict:
@@ -358,6 +387,7 @@ def build_todo(project: str) -> list[dict]:
     jql = " AND ".join(jql_base(project) + ['status = "To Do"']) + " ORDER BY key ASC"
     rows = []
     attachments: dict[str, dict] = {}
+    patches: dict[str, dict] = {}
     issues = todo.get_todo_issues(jira_url, email, token, jql)
     when = assigned_times(jira_url, (email, token), issues)
     for issue in issues:
@@ -365,6 +395,9 @@ def build_todo(project: str) -> list[dict]:
         attachments[issue["key"]] = latest_report_attachments(f.get("attachment"))
         desc = todo.parse_description_fields(f.get("description"))
         vuln = todo.extract_vulnerability_id(f["summary"])
+        pa = patch_attachment(f.get("attachment"), vuln)
+        if pa:
+            patches[issue["key"]] = pa
         rows.append({
             "key": issue["key"],
             "url": f"{jira_url}/browse/{issue['key']}",
@@ -373,6 +406,7 @@ def build_todo(project: str) -> list[dict]:
             "package": todo.package_name(desc),
             "version": todo.vulnerable_version(desc),
             "patch": todo.has_patch_attachment(issue, vuln),
+            "has_patch_file": issue["key"] in patches,
             "mr": todo.extract_mr_link(issue),
             "assigned_at": when.get(issue["key"], ""),
         })
@@ -381,6 +415,8 @@ def build_todo(project: str) -> list[dict]:
     with _tests_lock:
         TODO_ATTACHMENTS.clear()
         TODO_ATTACHMENTS.update(attachments)
+        PATCH_FILES.clear()
+        PATCH_FILES.update(patches)
     return rows
 
 
@@ -392,6 +428,7 @@ def build_done(project: str, days: int) -> list[dict]:
     cutoff = dt.date.today() - dt.timedelta(days=days - 1)
     rows = []
     attachments: dict[str, dict] = {}
+    patches: dict[str, dict] = {}
     for issue in done.get_done_issues(jira_url, email, token, jql):
         raw = done.done_date(issue)
         try:
@@ -401,13 +438,19 @@ def build_done(project: str, days: int) -> list[dict]:
         if when.date() < cutoff:
             continue
         attachments[issue["key"]] = latest_report_attachments(issue["fields"].get("attachment"))
+        vuln = todo.extract_vulnerability_id(issue["fields"]["summary"])
+        pa = patch_attachment(issue["fields"].get("attachment"), vuln)
+        if pa:
+            patches[issue["key"]] = pa
         desc = todo.parse_description_fields(issue["fields"].get("description"))
         rows.append({
             "key": issue["key"],
             "url": f"{jira_url}/browse/{issue['key']}",
             "resolved_by": done.resolved_by(issue, email),
             "mr": todo.extract_mr_link(issue),
-            "vuln_id": todo.extract_vulnerability_id(issue["fields"]["summary"]),
+            "vuln_id": vuln,
+            "patch": "yes" if issue["key"] in patches else "no",
+            "has_patch_file": issue["key"] in patches,
             "ecosystem": desc.get("Ecosystem", ""),
             "package": todo.package_name(desc),
             "version": todo.vulnerable_version(desc),
@@ -420,6 +463,8 @@ def build_done(project: str, days: int) -> list[dict]:
     with _tests_lock:
         DONE_ATTACHMENTS.clear()
         DONE_ATTACHMENTS.update(attachments)
+        DONE_PATCH_FILES.clear()
+        DONE_PATCH_FILES.update(patches)
     return rows
 
 
@@ -472,6 +517,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(200, {"project": STATE["project"], "gitlab": all(gitlab_settings())})
             if url.path == "/api/todo":
                 return self._json(200, build_todo(project))
+            if url.path == "/api/patch":
+                result = fetch_patch(qs.get("key", [""])[0])
+                return self._json(200, result) if result else self._json(404, {"error": "no patch attached to this ticket"})
             if url.path == "/api/tests":
                 return self._json(200, build_tests(qs.get("tab", ["todo"])[0]))
             if url.path == "/api/done":
