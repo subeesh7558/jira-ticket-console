@@ -193,6 +193,12 @@
   .pview .dl.file { color:var(--fg); font-weight:700; margin-top:8px; }
   .pview .dl.ctx { color:var(--muted); }
   .pview .pf { display:flex; gap:10px; align-items:center; padding:10px 18px; border-top:1px solid var(--line); color:var(--faint); font-size:12px; }
+  .cveb { font-family:Inter, system-ui, sans-serif; font-size:12px; margin-top:6px; display:flex; flex-direction:column; align-items:flex-start; gap:4px; white-space:normal; }
+  .cveb .ref { color:var(--faint); } .cveb .ref a { color:var(--muted); text-decoration:underline; text-underline-offset:2px; } .cveb .ref a:hover { color:var(--fg); }
+  .cvechip { display:inline-block; max-width:230px; padding:2px 9px; border-radius:99px; font-weight:600; font-size:11.5px; line-height:1.5; text-decoration:none; white-space:normal;
+    background:color-mix(in srgb, var(--faint) 16%, transparent); color:var(--muted); border:1px solid transparent; }
+  .cvechip.ok { background:var(--ok-soft); color:var(--ok); } .cvechip.warn { background:var(--warn-soft); color:var(--warn); } .cvechip.bad { background:var(--bad-soft); color:var(--bad); }
+  a.cvechip:hover { border-color:currentColor; }
   .newpill { display:inline-block; margin-left:6px; padding:0 7px; border-radius:99px; font-size:10.5px; font-weight:700; background:var(--accent-soft); color:var(--accent); vertical-align:middle; }
   .trend { padding:14px 18px 16px; margin-bottom:16px; }
   .trend .bars { display:flex; align-items:flex-end; gap:6px; height:92px; margin-top:12px; }
@@ -318,7 +324,7 @@
       <button type="button" class="ms-btn" id="by-btn" aria-haspopup="listbox" aria-expanded="false"><span id="by-label">All</span><span class="caret">▾</span></button>
       <div class="ms-menu" id="by-menu" hidden><input class="ms-search" id="by-search" type="search" placeholder="Search…" autocomplete="off"><div class="ms-list" id="by-list" role="listbox" aria-multiselectable="true"></div><div class="ms-foot" id="by-foot"></div></div></div>
     <div class="field" id="attn-f"><label for="attnf">Show</label><select id="attnf">
-      <option value="">Everything</option><option value="1">Needs attention</option><option value="ready">Ready to merge</option></select></div>
+      <option value="">Everything</option><option value="1">Needs attention</option><option value="ready">Ready to merge</option><option value="higher">Higher-version tickets</option><option value="cvefixed">CVE already fixed</option></select></div>
     <div class="field" id="testf-f"><label for="testf">Tests</label><select id="testf">
       <option value="">All</option><option value="passed">Passed</option><option value="failed">Failed</option>
       <option value="error">Infra error</option><option value="pending">After-tests not run</option><option value="unknown">No report</option></select></div>
@@ -353,7 +359,7 @@
 const $ = id => document.getElementById(id);
 const NS = "http://www.w3.org/2000/svg";
 let view = { todo: [], done: [] };
-let tab = "todo", gitlabOk = false, data = { todo: null, done: null, tests: null }, reqSeq = 0, testsLoading = false;
+let tab = "todo", gitlabOk = false, data = { todo: null, done: null, tests: null, cve: null }, reqSeq = 0, testsLoading = false;
 const sortBy = { todo: null, done: null };   // { key, dir } per tab
 const newKeys = new Set();                    // tickets that appeared since the last load / visit
 const expanded = new Set();   // ticket keys whose test details are open
@@ -562,6 +568,34 @@ function assignedCell(r) {
     el("div", { class: "ago", textContent: ago(r.assigned_at) }));
 }
 const patchCell = r => el("td", {}, r.patch === "yes" ? (r.has_patch_file ? el("button", { class: "patch-btn", type: "button", title: "View the patch", onclick: () => viewPatch(r) }, icon("i-file"), "View") : pill("Ready", "ok")) : pill("Missing", "off"));
+/* ---------- "higher version than the closed ticket" CVE check ---------- */
+const CVE_WORD = { alpine: "Alpine", debian: "Debian" };
+function cveInfo(r) { return (data.cve && data.cve[r.key]) || null; }
+function cveLabel(c) {
+  const where = (CVE_WORD[c.source] || "") + " " + (c.fixed_release || "");
+  return c.verdict === "fixed" ? ["ok", "✓ Fixed in " + (c.fixed_in || "this release")] : c.verdict === "not_affected" ? ["ok", "✓ Not affected"]
+    : c.verdict === "fixed_newer" ? ["warn", "Fixed only in newer " + where.trim()] : c.verdict === "vulnerable" ? ["bad", "✗ Not fixed yet"]
+    : c.verdict === "not_listed" ? ["", "Not listed"] : ["", "No data"];
+}
+function cveBlock(r) {
+  if (!r.closed_ref) return null;
+  const c = cveInfo(r), ref = r.url.replace(r.key, r.closed_ref);
+  const chip = !c ? el("span", { class: "cvechip", textContent: data.cve ? "—" : "checking…" })
+    : (([kind, text]) => el(c.link ? "a" : "span", { class: "cvechip " + kind, textContent: text, title: c.detail + (c.link ? "  (click to open the distro's page)" : ""), ...(c.link ? { href: c.link, target: "_blank", rel: "noopener noreferrer" } : {}) }))(cveLabel(c));
+  return el("div", { class: "cveb" }, el("span", { class: "ref" }, "Higher than ", safeHref(ref) ? el("a", { href: ref, target: "_blank", rel: "noopener noreferrer", textContent: r.closed_ref }) : r.closed_ref), chip);
+}
+const cveFixed = r => { const c = cveInfo(r); return !!c && (c.verdict === "fixed" || c.verdict === "not_affected"); };
+function cveText(r) {
+  if (!r.closed_ref) return "";
+  const c = cveInfo(r);
+  return "Higher than " + r.closed_ref + (c ? "; " + c.detail : "");
+}
+async function loadCve(t) {
+  if (!(data[t] || []).some(r => r.closed_ref)) return;
+  try { data.cve = { ...(data.cve || {}), ...(await api("/api/cvecheck?tab=" + t)) }; }
+  catch (e) { data.cve = data.cve || {}; toast("Couldn’t check the CVEs: " + e.message, true); }
+  render();
+}
 const newPill = r => newKeys.has(r.key) ? el("span", { class: "newpill", textContent: "New" }) : null;
 
 /* ---------- test reports ---------- */
@@ -646,7 +680,7 @@ function renderTodo() {
   let shown = rows.filter(r => inEco(r, eco) && (!pkg.size || pkg.has(r.package)) && (!ver.size || ver.has(r.version))
     && (!$("mrf").value || mrKind(r) === $("mrf").value)
     && (!$("patchf").value || r.patch === $("patchf").value)
-    && (!$("attnf").value || ($("attnf").value === "ready" ? ready(r) : attention(r)))
+    && (!$("attnf").value || ($("attnf").value === "ready" ? ready(r) : $("attnf").value === "higher" ? !!r.closed_ref : $("attnf").value === "cvefixed" ? cveFixed(r) : attention(r)))
     && (!$("testf").value || testState(r) === $("testf").value)
     && (!causeSel.size || causesOf(r).some(c => causeSel.has(c.label)))
     && (!gateSel.size || (testsOf(r)?.failed_gates || []).some(g => gateSel.has(g)))
@@ -670,7 +704,7 @@ function renderTodo() {
     body.append(el("tr", {},
       el("td", {}, link(r.url, r.key, "key"), newPill(r), attention(r) ? el("span", { class: "attn", title: attention(r) }, pill("Attention", "warn")) : null),
       assignedCell(r),
-      el("td", { class: "mono", textContent: r.vuln_id }),
+      el("td", { class: "mono" }, r.vuln_id, cveBlock(r)),
       el("td", {}, ecoBadge(r.ecosystem)),
       el("td", { class: "pkg", textContent: r.package }),
       el("td", { class: "ver mono", textContent: r.version }),
@@ -735,7 +769,7 @@ function renderDone() {
     const rel = d === today ? "Today" : d === yest ? "Yesterday" : "";
     const body = el("tbody");
     groups[d].forEach(r => body.append(el("tr", { id: "dr-" + r.key },
-      el("td", {}, link(r.url, r.key, "key"), newPill(r)), el("td", {}, ecoBadge(r.ecosystem)), el("td", { class: "pkg", textContent: r.package || "—" }), el("td", { class: "ver mono", textContent: r.version || "—" }),
+      el("td", {}, link(r.url, r.key, "key"), newPill(r), cveBlock(r)), el("td", {}, ecoBadge(r.ecosystem)), el("td", { class: "pkg", textContent: r.package || "—" }), el("td", { class: "ver mono", textContent: r.version || "—" }),
       el("td", {}, who(r.resolved_by)),
       el("td", {}, statusPill(r.status)),
       el("td", { class: "num mono", textContent: new Date(r.done_at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", hour12: true }) }),
@@ -798,6 +832,7 @@ async function load(silent) {
     markNew(t);
     render();
     loadTests(t);      // fills the Tests column in the background
+    loadCve(t);        // and the CVE check for "higher version" tickets
     if (t === "todo" && !gitlabOk) notice("Close MR is disabled — run  python3 app.py --setup-gitlab  and restart to enable it.");
   } catch (e) {
     if (my === reqSeq) { $("content").replaceChildren(); $("stats").replaceChildren(); notice("Couldn’t load tickets: " + e.message, true); }
@@ -857,16 +892,16 @@ function testsText(r) {
 function buildTxt() {
   const rows = view[tab];
   if (tab === "todo") {
-    const body = rows.map(r => [r.url, r.assigned_at ? new Date(r.assigned_at).toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit", hour12: true }) : "", r.vuln_id, r.ecosystem, r.package, r.version, r.patch === "yes" ? "Patch is in Jira attachment" : "No patch in Jira attachment", testsText(r)]);
-    return textTable(["Jira Ticket", "Assigned", "Vulnerability ID", "Ecosystem", "Package Name", "Vulnerable Version", "Patch", "Tests"], body) + `\n\nTotal: ${rows.length} ticket(s) in To Do\n`;
+    const body = rows.map(r => [r.url, r.assigned_at ? new Date(r.assigned_at).toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit", hour12: true }) : "", r.vuln_id, r.ecosystem, r.package, r.version, r.patch === "yes" ? "Patch is in Jira attachment" : "No patch in Jira attachment", testsText(r), cveText(r)]);
+    return textTable(["Jira Ticket", "Assigned", "Vulnerability ID", "Ecosystem", "Package Name", "Vulnerable Version", "Patch", "Tests", "CVE check"], body) + `\n\nTotal: ${rows.length} ticket(s) in To Do\n`;
   }
   const today = new Date().toLocaleDateString("sv"), yest = new Date(Date.now() - 864e5).toLocaleDateString("sv");
   const groups = {}; rows.forEach(r => (groups[r.date] ||= []).push(r));
   const parts = Object.keys(groups).sort().reverse().map(d => {
     const rel = d === today ? "  (Today)" : d === yest ? "  (Yesterday)" : "";
     const body = groups[d].map(r => [r.url, r.vuln_id, r.ecosystem, r.package, r.version, r.resolved_by, r.status,
-      new Date(r.done_at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", hour12: true }), r.patch === "yes" ? "Patch is in Jira attachment" : "No patch in Jira attachment", testsText(r)]);
-    return `--- ${d}${rel}  (${groups[d].length} ticket(s)) ---\n` + textTable(["Jira Ticket", "Vulnerability ID", "Ecosystem", "Package Name", "Vulnerable Version", "Resolved By", "Status", "Time", "Patch", "Tests"], body);
+      new Date(r.done_at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", hour12: true }), r.patch === "yes" ? "Patch is in Jira attachment" : "No patch in Jira attachment", testsText(r), cveText(r)]);
+    return `--- ${d}${rel}  (${groups[d].length} ticket(s)) ---\n` + textTable(["Jira Ticket", "Vulnerability ID", "Ecosystem", "Package Name", "Vulnerable Version", "Resolved By", "Status", "Time", "Patch", "Tests", "CVE check"], body);
   });
   return parts.join("\n\n") + `\n\nTotal: ${rows.length} ticket(s)\n`;
 }
@@ -888,7 +923,7 @@ $("copykeys").onclick = async () => {
 $("tab-todo").onclick = () => show("todo");
 $("tab-done").onclick = () => show("done");
 $("refresh").onclick = () => load();
-$("days").onchange = () => load(); $("project").onchange = () => { data = { todo: null, done: null, tests: null }; expanded.clear(); load(); };
+$("days").onchange = () => load(); $("project").onchange = () => { data = { todo: null, done: null, tests: null, cve: null }; expanded.clear(); load(); };
 $("q").oninput = render;
 ["mrf", "patchf", "attnf", "testf"].forEach(id => $(id).onchange = render);
 // Changing a higher dropdown resets the ones below it (ecosystem -> package -> version).

@@ -26,6 +26,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import requests
 
 import get_done_tickets as done
+import cve_check
 import get_todo_tickets as todo
 from report_summary import VERSION as SUMMARY_VERSION, summarize
 
@@ -176,6 +177,8 @@ MAX_REPORT_BYTES = 1_000_000
 TESTS_CACHE_PATH = os.path.join(os.path.dirname(CONFIG_PATH), "test_reports_cache.json")
 TODO_ATTACHMENTS: dict[str, dict] = {}   # ticket key -> {tag: attachment}, from the latest To Do load
 PATCH_FILES: dict[str, dict] = {}         # ticket key -> its patch attachment, from the latest To Do load (only these can be fetched)
+CVE_ROWS: dict[str, list[dict]] = {"todo": [], "done": []}   # tickets that mention a closed ticket, from the latest load
+CVE_CACHE_DIR = os.path.join(os.path.dirname(CONFIG_PATH), "cve_sources")
 DONE_PATCH_FILES: dict[str, dict] = {}    # same, from the latest Done load
 DONE_ATTACHMENTS: dict[str, dict] = {}   # same, from the latest Done load
 TESTS_CACHE: dict[str, dict] = {}        # "<key>|<attachment ids>" -> summary (attachments never change, so this never expires)
@@ -407,6 +410,7 @@ def build_todo(project: str) -> list[dict]:
             "version": todo.vulnerable_version(desc),
             "patch": todo.has_patch_attachment(issue, vuln),
             "has_patch_file": issue["key"] in patches,
+            "closed_ref": cve_check.referenced_closed_ticket(f.get("description")),
             "mr": todo.extract_mr_link(issue),
             "assigned_at": when.get(issue["key"], ""),
         })
@@ -417,6 +421,7 @@ def build_todo(project: str) -> list[dict]:
         TODO_ATTACHMENTS.update(attachments)
         PATCH_FILES.clear()
         PATCH_FILES.update(patches)
+        CVE_ROWS["todo"] = [r for r in rows if r["closed_ref"]]
     return rows
 
 
@@ -451,6 +456,7 @@ def build_done(project: str, days: int) -> list[dict]:
             "vuln_id": vuln,
             "patch": "yes" if issue["key"] in patches else "no",
             "has_patch_file": issue["key"] in patches,
+            "closed_ref": cve_check.referenced_closed_ticket(issue["fields"].get("description")),
             "ecosystem": desc.get("Ecosystem", ""),
             "package": todo.package_name(desc),
             "version": todo.vulnerable_version(desc),
@@ -465,6 +471,7 @@ def build_done(project: str, days: int) -> list[dict]:
         DONE_ATTACHMENTS.update(attachments)
         DONE_PATCH_FILES.clear()
         DONE_PATCH_FILES.update(patches)
+        CVE_ROWS["done"] = [r for r in rows if r["closed_ref"]]
     return rows
 
 
@@ -517,6 +524,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(200, {"project": STATE["project"], "gitlab": all(gitlab_settings())})
             if url.path == "/api/todo":
                 return self._json(200, build_todo(project))
+            if url.path == "/api/cvecheck":
+                tab = "done" if qs.get("tab", ["todo"])[0] == "done" else "todo"
+                with _tests_lock:
+                    rows = list(CVE_ROWS[tab])
+                return self._json(200, cve_check.check_rows(rows, CVE_CACHE_DIR))
             if url.path == "/api/patch":
                 result = fetch_patch(qs.get("key", [""])[0])
                 return self._json(200, result) if result else self._json(404, {"error": "no patch attached to this ticket"})

@@ -96,6 +96,21 @@ Click a ticket's chips to see test counts, regression status, the other checks a
 
 The first load downloads the report files in the background (about 40 seconds for 40 tickets). The table appears straight away and the Tests column fills in. Results are cached in `~/.config/jira-pull-script/test_reports_cache.json`, so later loads are instant. Reports that change (a rerun uploads new files) are picked up automatically.
 
+## "Higher version" tickets: is the CVE already fixed?
+
+Some tickets say *"This ticket is opened for higher version than the closed ticket TP-123"*. For those, the Vulnerability cell (To Do) or Ticket cell (Done) shows a link to the closed ticket and a small verdict chip:
+
+| Chip | Meaning |
+|------|---------|
+| ✓ Fixed in 1.2-3 / ✓ Not affected | The distro already fixed it (or was never affected) in this release |
+| Fixed only in newer Alpine 3.21 | Not fixed in this release, but fixed in a newer one. Old releases are often end-of-life and never get the backport. |
+| ✗ Not fixed yet | The distro knows the CVE and lists it as open |
+| Not listed / No data | The distro data does not mention it, or there is no data source for that ecosystem. This is **not** the same as safe. |
+
+Click a chip to open the distro's own page for that CVE; hover it for the details. In **Show** you can pick *Higher-version tickets* or *CVE already fixed*.
+
+The answer comes from the distro's public security data (Alpine's `secdb.alpinelinux.org` and Debian's security tracker), downloaded as whole files and cached for 6 hours in `~/.config/jira-pull-script/cve_sources/`. Nothing about your tickets is sent anywhere. Only Alpine and Debian tickets are covered for now.
+
 ## 6. Command-line scripts
 
 The original scripts still work and write text files:
@@ -122,6 +137,7 @@ python3 get_done_tickets.py --project TP 3      # last 3 days, writes done_issue
 | File | Purpose |
 |------|---------|
 | `app.py` | Local server and API (Jira, GitLab) |
+| `cve_check.py` | Looks a CVE up in Alpine / Debian security data (with unit tests in `test_cve_check.py`) |
 | `report_summary.py` | Turns the report attachments into a test summary (with unit tests in `test_report_summary.py`) |
 | `index.html` | The web page |
 | `fonts/` | Self-hosted fonts, so the page works offline |
