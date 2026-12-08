@@ -19,6 +19,7 @@ import stat
 import sys
 import threading
 import time
+import subprocess
 import urllib.parse
 from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -27,6 +28,7 @@ import requests
 
 import get_done_tickets as done
 import cve_check
+import patch_library
 import get_todo_tickets as todo
 from report_summary import VERSION as SUMMARY_VERSION, summarize
 
@@ -172,11 +174,17 @@ REPORT_FILES = {
     "merge": "reports_json_auto_merge_decision.json",
     "unit": "reports_json_unit_before_result.json",
     "integ": "reports_json_integration_before_result.json",
+    "final": "reports_json_final_report.json",
 }
 MAX_REPORT_BYTES = 1_000_000
 TESTS_CACHE_PATH = os.path.join(os.path.dirname(CONFIG_PATH), "test_reports_cache.json")
+LAST_OUTCOMES: dict[str, dict] = {}      # tab -> ticket key -> pipeline outcome, for the patch library's info.json
 TODO_ATTACHMENTS: dict[str, dict] = {}   # ticket key -> {tag: attachment}, from the latest To Do load
 PATCH_FILES: dict[str, dict] = {}         # ticket key -> its patch attachment, from the latest To Do load (only these can be fetched)
+PATCH_META: dict[str, dict[str, dict]] = {"todo": {}, "done": {}}   # ticket key -> what the library needs to know about it
+PATCH_ROOT = patch_library.DEFAULT_ROOT
+_library_lock = threading.Lock()
+MAX_PATCH_SAVE_BYTES = 20_000_000
 CVE_ROWS: dict[str, list[dict]] = {"todo": [], "done": []}   # tickets that mention a closed ticket, from the latest load
 CVE_CACHE_DIR = os.path.join(os.path.dirname(CONFIG_PATH), "cve_sources")
 DONE_PATCH_FILES: dict[str, dict] = {}    # same, from the latest Done load
@@ -267,6 +275,75 @@ def fetch_patch(key: str) -> dict | None:
             "text": body[:MAX_REPORT_BYTES].decode("utf-8", errors="replace")}
 
 
+def _patch_for(key: str) -> tuple[dict, dict] | None:
+    """(attachment, metadata) for a ticket of the latest To Do / Done load, or None."""
+    with _tests_lock:
+        att = PATCH_FILES.get(key) or DONE_PATCH_FILES.get(key)
+        meta = PATCH_META["todo"].get(key) or PATCH_META["done"].get(key)
+    return (att, meta) if att and meta else None
+
+
+def _download_patch_bytes(att: dict) -> bytes | None:
+    jira_url, email, token = todo.load_credentials()
+    url = att.get("content", "")
+    if urllib.parse.urlparse(url).netloc.lower() != urllib.parse.urlparse(jira_url).netloc.lower():
+        return None                                           # never send credentials anywhere but Jira
+    r = requests.get(url, auth=(email, token), timeout=60, stream=True)
+    try:
+        r.raise_for_status()
+        body = r.raw.read(MAX_PATCH_SAVE_BYTES + 1, decode_content=True)
+    finally:
+        r.close()
+    return body if len(body) <= MAX_PATCH_SAVE_BYTES else None
+
+
+def save_to_library(keys: list[str], overwrite: bool = False) -> list[dict]:
+    """Save the patch of each ticket into the patch library; one result per key."""
+    results = []
+    with _library_lock:
+        for key in keys:
+            found = _patch_for(key)
+            if not found:
+                results.append({"key": key, "status": "failed", "error": "no patch attached to this ticket"})
+                continue
+            att, meta = found
+            try:
+                data = _download_patch_bytes(att)
+                if data is None:
+                    results.append({"key": key, "status": "failed", "error": "patch is too large or not on the Jira host"})
+                    continue
+                with _tests_lock:
+                    outcome = next((LAST_OUTCOMES.get(t, {}).get(key) for t in ("todo", "done") if LAST_OUTCOMES.get(t, {}).get(key)), None)
+                res = patch_library.save_patch(PATCH_ROOT, {**meta, "outcome": outcome, "attachment_id": att.get("id"), "filename": att.get("filename"), "attachment_created": att.get("created")}, data, overwrite=overwrite)
+                results.append({"key": key, **res})
+            except (requests.RequestException, OSError, ValueError) as e:
+                results.append({"key": key, "status": "failed", "error": str(e)})
+        try:
+            patch_library.rebuild_index(PATCH_ROOT)
+        except OSError:
+            pass
+    return results
+
+
+def library_state() -> dict:
+    """What is saved, by ticket, so the page can mark tickets as Saved / Update available."""
+    idx = patch_library.load_index(PATCH_ROOT)
+    return {"root": PATCH_ROOT, "tickets": {k: {"attachment_id": e.get("attachment_id"), "path": e.get("absolute_path"), "cve": e.get("cve")}
+                                            for k, e in (idx.get("by_ticket") or {}).items()}}
+
+
+def reveal_in_file_manager(key: str) -> None:
+    entry = (patch_library.load_index(PATCH_ROOT).get("by_ticket") or {}).get(key)
+    path = os.path.realpath((entry or {}).get("absolute_path") or "")
+    root = os.path.realpath(PATCH_ROOT)
+    if not entry or not path.startswith(root + os.sep) or not os.path.exists(path):
+        raise ValueError("that patch is not saved in the library yet")
+    cmd = ["open", "-R", path] if sys.platform == "darwin" else ["xdg-open", os.path.dirname(path)] if sys.platform.startswith("linux") else None
+    if not cmd:
+        raise ValueError("opening the folder is only supported on macOS and Linux")
+    subprocess.run(cmd, check=False, timeout=15)
+
+
 def build_tests(tab: str = "todo") -> dict:
     """Summaries keyed by ticket for the tickets of the latest To Do (or Done) load. A ticket that fails maps to None."""
     jira_url, email, token = todo.load_credentials()
@@ -283,7 +360,7 @@ def build_tests(tab: str = "todo") -> dict:
             return key, hit, False
         try:
             get = lambda tag: _download_json(atts[tag], jira_url, auth) if tag in atts else None
-            summary = summarize(get("val"), get("merge"), get("unit"), get("integ"))
+            summary = summarize(get("val"), get("merge"), get("unit"), get("integ"), get("final"))
         except (requests.RequestException, OSError):
             return key, None, False
         with _tests_lock:
@@ -294,7 +371,10 @@ def build_tests(tab: str = "todo") -> dict:
         results = list(ex.map(work, tickets.items()))
     if any(fresh for _, _, fresh in results):
         _save_tests_cache()
-    return {key: summary for key, summary, _ in results}
+    out = {key: summary for key, summary, _ in results}
+    with _tests_lock:
+        LAST_OUTCOMES.setdefault(tab, {}).update({k: v.get("outcome") for k, v in out.items() if v})
+    return out
 
 
 # ---------------------------------------------------------------------------
@@ -385,6 +465,10 @@ def assigned_times(jira_url: str, auth: tuple, issues: list[dict]) -> dict[str, 
     return {k: at for k, at, _ in results}
 
 
+def _library_meta(r: dict) -> dict:
+    return {k: r.get(k) for k in ("key", "url", "ecosystem", "package", "version", "vuln_id", "mr")}
+
+
 def build_todo(project: str) -> list[dict]:
     jira_url, email, token = todo.load_credentials()
     jql = " AND ".join(jql_base(project) + ['status = "To Do"']) + " ORDER BY key ASC"
@@ -410,6 +494,7 @@ def build_todo(project: str) -> list[dict]:
             "version": todo.vulnerable_version(desc),
             "patch": todo.has_patch_attachment(issue, vuln),
             "has_patch_file": issue["key"] in patches,
+            "patch_att": str((patches.get(issue["key"]) or {}).get("id") or ""),
             "closed_ref": cve_check.referenced_closed_ticket(f.get("description")),
             "mr": todo.extract_mr_link(issue),
             "assigned_at": when.get(issue["key"], ""),
@@ -422,6 +507,7 @@ def build_todo(project: str) -> list[dict]:
         PATCH_FILES.clear()
         PATCH_FILES.update(patches)
         CVE_ROWS["todo"] = [r for r in rows if r["closed_ref"]]
+        PATCH_META["todo"] = {r["key"]: _library_meta(r) for r in rows if r["has_patch_file"]}
     return rows
 
 
@@ -456,6 +542,7 @@ def build_done(project: str, days: int) -> list[dict]:
             "vuln_id": vuln,
             "patch": "yes" if issue["key"] in patches else "no",
             "has_patch_file": issue["key"] in patches,
+            "patch_att": str((patches.get(issue["key"]) or {}).get("id") or ""),
             "closed_ref": cve_check.referenced_closed_ticket(issue["fields"].get("description")),
             "ecosystem": desc.get("Ecosystem", ""),
             "package": todo.package_name(desc),
@@ -472,6 +559,7 @@ def build_done(project: str, days: int) -> list[dict]:
         DONE_PATCH_FILES.clear()
         DONE_PATCH_FILES.update(patches)
         CVE_ROWS["done"] = [r for r in rows if r["closed_ref"]]
+        PATCH_META["done"] = {r["key"]: _library_meta(r) for r in rows if r["has_patch_file"]}
     return rows
 
 
@@ -521,7 +609,7 @@ class Handler(BaseHTTPRequestHandler):
                         return self._send(200, f.read(), ctype)
                 return self._json(404, {"error": "not found"})
             if url.path == "/api/config":
-                return self._json(200, {"project": STATE["project"], "gitlab": all(gitlab_settings())})
+                return self._json(200, {"project": STATE["project"], "gitlab": all(gitlab_settings()), "patches_dir": PATCH_ROOT})
             if url.path == "/api/todo":
                 return self._json(200, build_todo(project))
             if url.path == "/api/cvecheck":
@@ -529,6 +617,8 @@ class Handler(BaseHTTPRequestHandler):
                 with _tests_lock:
                     rows = list(CVE_ROWS[tab])
                 return self._json(200, cve_check.check_rows(rows, CVE_CACHE_DIR))
+            if url.path == "/api/patch-library":
+                return self._json(200, library_state())
             if url.path == "/api/patch":
                 result = fetch_patch(qs.get("key", [""])[0])
                 return self._json(200, result) if result else self._json(404, {"error": "no patch attached to this ticket"})
@@ -547,16 +637,28 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self._host_ok():
             return self._json(403, {"error": "forbidden"})
-        if self.path != "/api/close-mr":
+        if self.path not in ("/api/close-mr", "/api/save-patches", "/api/reveal-patch"):
             return self._json(404, {"error": "not found"})
         try:
             length = int(self.headers.get("Content-Length", "0"))
             if not 0 < length <= MAX_BODY:
                 raise ValueError("Missing or oversized request body.")
             body = json.loads(self.rfile.read(length))
-            if not isinstance(body, dict) or not isinstance(body.get("url"), str):
-                raise ValueError('Expected JSON like {"url": "<merge request url>"}.')
-            self._json(200, {"state": close_mr(body["url"])})
+            if not isinstance(body, dict):
+                raise ValueError("Expected a JSON object.")
+            if self.path == "/api/close-mr":
+                if not isinstance(body.get("url"), str):
+                    raise ValueError('Expected JSON like {"url": "<merge request url>"}.')
+                return self._json(200, {"state": close_mr(body["url"])})
+            if self.path == "/api/save-patches":
+                keys = body.get("keys")
+                if not isinstance(keys, list) or not 0 < len(keys) <= 500 or not all(isinstance(k, str) for k in keys):
+                    raise ValueError('Expected JSON like {"keys": ["TP-1", ...]} with 1 to 500 keys.')
+                return self._json(200, {"root": PATCH_ROOT, "results": save_to_library(list(dict.fromkeys(keys)), body.get("overwrite") is True)})
+            if not isinstance(body.get("key"), str):
+                raise ValueError('Expected JSON like {"key": "TP-1"}.')
+            reveal_in_file_manager(body["key"])
+            self._json(200, {"ok": True})
         except (ValueError, requests.RequestException, SystemExit) as e:
             self._json(400, {"error": str(e)})
         except Exception as e:
@@ -568,12 +670,15 @@ def main() -> None:
     p = argparse.ArgumentParser(description="Local web UI for Jira To Do / Done tickets.")
     p.add_argument("--project", default="TP", help="Default project key (default: TP)")
     p.add_argument("--port", type=int, default=8765)
+    p.add_argument("--patches-dir", default=os.environ.get("PATCH_LIBRARY", patch_library.DEFAULT_ROOT), help="Folder for the local patch library (default: ~/Documents/Patches)")
     p.add_argument("--setup-gitlab", action="store_true", help="Save GitLab URL + token and exit")
     args = p.parse_args()
     if args.setup_gitlab:
         return setup_gitlab()
     _load_merged_cache()
     _load_tests_cache()
+    global PATCH_ROOT
+    PATCH_ROOT = os.path.abspath(os.path.expanduser(args.patches_dir))
     STATE.update(project=args.project, port=args.port)
     print(f"Serving on http://127.0.0.1:{args.port}  (Ctrl+C to stop)")
     ThreadingHTTPServer(("127.0.0.1", args.port), Handler).serve_forever()

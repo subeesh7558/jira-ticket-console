@@ -98,6 +98,15 @@
   .tchip { font-size:11.5px; font-weight:600; padding:1px 7px; border-radius:6px; white-space:nowrap; background:color-mix(in srgb, var(--faint) 16%, transparent); color:var(--muted); }
   .tchip.ok { background:var(--ok-soft); color:var(--ok); } .tchip.bad { background:var(--bad-soft); color:var(--bad); } .tchip.warn { background:var(--warn-soft); color:var(--warn); }
   .tgate { font-size:11.5px; font-weight:600; color:var(--warn); white-space:nowrap; }
+  .ocell { display:flex; flex-direction:column; align-items:flex-start; gap:4px; }
+  .obtn { appearance:none; border:0; background:transparent; padding:0; margin:0; cursor:pointer; text-align:left; font:inherit; }
+  .ochip { display:inline-flex; align-items:center; gap:5px; font-size:12px; font-weight:600; padding:2px 9px; border-radius:99px; white-space:nowrap; background:color-mix(in srgb, var(--faint) 16%, transparent); color:var(--muted); }
+  .ochip.ok { background:var(--ok-soft); color:var(--ok); } .ochip.bad { background:var(--bad-soft); color:var(--bad); } .ochip.warn { background:var(--warn-soft); color:var(--warn); }
+  .ochip.info { background:var(--accent-soft); color:var(--accent); }
+  .obtn:hover .ochip { filter:brightness(.96); }
+  .sev { font-size:10.5px; font-weight:700; letter-spacing:.04em; text-transform:uppercase; padding:1px 6px; border-radius:5px; background:color-mix(in srgb, var(--faint) 16%, transparent); color:var(--muted); }
+  .sev.critical { background:var(--bad); color:#fff; } .sev.high { background:var(--bad-soft); color:var(--bad); } .sev.medium, .sev.moderate { background:var(--warn-soft); color:var(--warn); }
+  .obox .rec { margin:8px 0 0; font-size:13px; line-height:1.5; }
   .tdetail td { background:var(--surface-2); padding:14px 18px 18px; white-space:normal; }
   .tgrid { display:grid; grid-template-columns:repeat(auto-fit, minmax(240px, 1fr)); gap:14px; }
   .tbox { background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:12px 14px; }
@@ -183,7 +192,7 @@
   .patch-btn svg { width:13px; height:13px; flex:none; }
   .modal.pview { max-width:min(1100px, 96vw); width:100%; max-height:90vh; display:flex; flex-direction:column; padding:0; overflow:hidden; }
   .pview .ph { display:flex; align-items:center; gap:10px; padding:14px 18px; border-bottom:1px solid var(--line); }
-  .pview .ph h3 { margin:0; font-size:15px; flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .pview .ph h3 { margin:0; font-size:15px; flex:1 1 240px; min-width:240px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .pview .ph .meta { color:var(--faint); font-size:12px; white-space:nowrap; }
   .pview pre { margin:0; padding:12px 0; overflow:auto; font:12.5px/1.55 "JetBrains Mono", ui-monospace, Menlo, monospace; tab-size:4; }
   .pview .dl { display:block; padding:0 18px; white-space:pre; min-width:max-content; }
@@ -199,6 +208,10 @@
     background:color-mix(in srgb, var(--faint) 16%, transparent); color:var(--muted); border:1px solid transparent; }
   .cvechip.ok { background:var(--ok-soft); color:var(--ok); } .cvechip.warn { background:var(--warn-soft); color:var(--warn); } .cvechip.bad { background:var(--bad-soft); color:var(--bad); }
   a.cvechip:hover { border-color:currentColor; }
+  .pcell { display:flex; align-items:center; gap:8px; }
+  .lib { font-weight:700; font-size:13px; line-height:1; cursor:help; } .lib.ok { color:var(--ok); } .lib.warn { color:var(--warn); }
+  .pview .ph { flex-wrap:wrap; }
+  .pview .ph .btn.primary { background:var(--accent); border-color:var(--accent); color:#fff; }
   .newpill { display:inline-block; margin-left:6px; padding:0 7px; border-radius:99px; font-size:10.5px; font-weight:700; background:var(--accent-soft); color:var(--accent); vertical-align:middle; }
   .trend { padding:14px 18px 16px; margin-bottom:16px; }
   .trend .bars { display:flex; align-items:flex-end; gap:6px; height:92px; margin-top:12px; }
@@ -295,6 +308,7 @@
     <div class="field proj"><label for="project">Project</label><input id="project" type="text" spellcheck="false"></div>
     <div class="field days" id="days-wrap" hidden><label for="days">Days</label><input id="days" type="number" min="1" max="90" value="1"></div>
     <div class="field"><label for="auto">Auto</label><select id="auto"><option value="0">Off</option><option value="300">5 min</option><option value="600">10 min</option></select></div>
+    <button class="btn" id="savepatches" title="Save the patches of the tickets you are looking at into the patch library folder">Save patches</button>
     <button class="btn" id="copykeys" title="Copy the ticket keys you are looking at">Copy keys</button>
     <button class="btn" id="export"><svg><use href="#i-download"/></svg>Export TXT</button>
     <button class="btn" id="refresh"><svg><use href="#i-refresh"/></svg>Refresh</button>
@@ -325,6 +339,9 @@
       <div class="ms-menu" id="by-menu" hidden><input class="ms-search" id="by-search" type="search" placeholder="Search…" autocomplete="off"><div class="ms-list" id="by-list" role="listbox" aria-multiselectable="true"></div><div class="ms-foot" id="by-foot"></div></div></div>
     <div class="field" id="attn-f"><label for="attnf">Show</label><select id="attnf">
       <option value="">Everything</option><option value="1">Needs attention</option><option value="ready">Ready to merge</option><option value="higher">Higher-version tickets</option><option value="cvefixed">CVE already fixed</option></select></div>
+    <div class="field" id="outf-f"><label for="outf">Outcome</label><select id="outf">
+      <option value="">All</option><option value="review">Review &amp; merge</option><option value="attention">MR needs care / no MR yet</option><option value="noaction">No action needed</option>
+      <option value="stuck">Blocked / failed / no fix</option><option value="none">No final report</option></select></div>
     <div class="field" id="testf-f"><label for="testf">Tests</label><select id="testf">
       <option value="">All</option><option value="passed">Passed</option><option value="failed">Failed</option>
       <option value="error">Infra error</option><option value="pending">After-tests not run</option><option value="unknown">No report</option></select></div>
@@ -359,7 +376,7 @@
 const $ = id => document.getElementById(id);
 const NS = "http://www.w3.org/2000/svg";
 let view = { todo: [], done: [] };
-let tab = "todo", gitlabOk = false, data = { todo: null, done: null, tests: null, cve: null }, reqSeq = 0, testsLoading = false;
+let tab = "todo", gitlabOk = false, data = { todo: null, done: null, tests: null, cve: null, lib: null }, reqSeq = 0, testsLoading = false;
 const sortBy = { todo: null, done: null };   // { key, dir } per tab
 const newKeys = new Set();                    // tickets that appeared since the last load / visit
 const expanded = new Set();   // ticket keys whose test details are open
@@ -388,6 +405,12 @@ function notice(msg, err) {
   n.firstChild.style.cssText = "width:16px;height:16px;flex:none";
 }
 
+async function post(path, body) {
+  const r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || r.statusText);
+  return d;
+}
 async function api(path) {
   const r = await fetch(path); const d = await r.json();
   if (!r.ok) throw new Error(d.error || r.statusText);
@@ -499,7 +522,7 @@ function attention(r) {
   return "";
 }
 function mrKind(r) { return !r.mr ? "none" : (r.mr_state || "unknown"); }
-function filtersActive() { return ecoSel.size + pkgSel.size + verSel.size + bySel.size + gateSel.size + causeSel.size > 0 || ["mrf", "patchf", "attnf", "testf"].some(id => $(id).value) || $("q").value.trim(); }
+function filtersActive() { return ecoSel.size + pkgSel.size + verSel.size + bySel.size + gateSel.size + causeSel.size > 0 || ["mrf", "patchf", "attnf", "testf", "outf"].some(id => $(id).value) || $("q").value.trim(); }
 
 const match = (q, ...f) => !q || f.join(" ").toLowerCase().includes(q);
 
@@ -541,7 +564,7 @@ const TEST_RANK = { failed: 0, error: 1, pending: 2, unknown: 3, passed: 4 };
 const SORTERS = {
   ticket: r => +(r.key.split("-")[1] || 0), vuln: r => r.vuln_id || "", eco: r => r.ecosystem || "", pkg: r => (r.package || "").toLowerCase(),
   ver: r => r.version || "", patch: r => r.patch === "yes" ? 1 : 0, tests: r => TEST_RANK[testState(r)] ?? 3, mr: r => ({ opened: 0, merged: 1, closed: 2, none: 3 })[mrKind(r)] ?? 4,
-  by: r => r.resolved_by || "", status: r => r.status || "", time: r => r.done_at || "", assigned: r => r.assigned_at || "",
+  outcome: r => outcomeOf(r)?.rank ?? 99, by: r => r.resolved_by || "", status: r => r.status || "", time: r => r.done_at || "", assigned: r => r.assigned_at || "",
 };
 function sortRows(rows, t) {
   const s = sortBy[t]; if (!s) return rows;
@@ -553,7 +576,7 @@ function sortTh(label, key, t) {
   return el("th", { class: "sortable", title: "Sort by " + label, onclick: () => { sortBy[t] = !on ? { key, dir: "asc" } : on && s.dir === "asc" ? { key, dir: "desc" } : null; render(); } },
     label, on ? el("span", { class: "arr", textContent: s.dir === "asc" ? "▲" : "▼" }) : null);
 }
-const ready = r => testState(r) === "passed" && !(testsOf(r)?.failed_gates || []).length && mrKind(r) === "opened";   // tests pass, nothing blocking, MR open
+const ready = r => outcomeOf(r) ? outcomeOf(r).kind === "review" : testState(r) === "passed" && !(testsOf(r)?.failed_gates || []).length && mrKind(r) === "opened";   // pipeline says ready and an MR is open (or, without a final report: tests pass, nothing blocking, MR open)
 // "Dec 2, 5:30 PM" plus how long ago, for when a ticket was assigned to you.
 function ago(iso) {
   const m = Math.round((Date.now() - new Date(iso)) / 60000);
@@ -567,7 +590,38 @@ function assignedCell(r) {
     el("div", { class: "when", textContent: d.toLocaleDateString("en-US", { month: "short", day: "numeric" }) + ", " + d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", hour12: true }) }),
     el("div", { class: "ago", textContent: ago(r.assigned_at) }));
 }
-const patchCell = r => el("td", {}, r.patch === "yes" ? (r.has_patch_file ? el("button", { class: "patch-btn", type: "button", title: "View the patch", onclick: () => viewPatch(r) }, icon("i-file"), "View") : pill("Ready", "ok")) : pill("Missing", "off"));
+/* ---------- patch library (patches saved to a folder on this computer) ---------- */
+let libRoot = "";
+const libOf = r => (data.lib && data.lib.tickets && data.lib.tickets[r.key]) || null;
+const libState = r => { const e = libOf(r); return !e ? "none" : e.shared_with ? "saved" : (String(e.attachment_id || "") === String(r.patch_att || "") ? "saved" : "stale"); };
+async function loadLib() {
+  try { data.lib = await api("/api/patch-library"); libRoot = data.lib.root || libRoot; } catch (e) { data.lib = data.lib || { tickets: {} }; }
+  render();
+}
+async function savePatches(rows, overwrite = false) {
+  const keys = rows.filter(r => r.has_patch_file).map(r => r.key);
+  if (!keys.length) { toast("No patches to save in this view.", true); return null; }
+  const res = await post("/api/save-patches", { keys, overwrite });
+  libRoot = res.root || libRoot;
+  await loadLib();
+  return res;
+}
+function libSummary(res) {
+  const n = s => res.results.filter(x => x.status === s).length, bad = res.results.filter(x => x.status === "failed");
+  return `Saved ${n("saved")}, updated ${n("updated")}, unchanged ${n("unchanged")}` + (bad.length ? `, ${bad.length} not saved (${bad[0].key}: ${bad[0].error})` : "") + ` — ${res.root}`;
+}
+const promptFor = (r, path) => `Apply the patch at ${path} to ${r.package} ${r.version} (${r.vuln_id}, Jira ${r.key}). It is already downloaded, so do not download anything from Jira. All saved patches are indexed in ${libRoot}/patches.json.`;
+function patchCell(r) {
+  const td = el("td", {});
+  if (r.patch !== "yes") { td.append(pill("Missing", "off")); return td; }
+  if (!r.has_patch_file) { td.append(pill("Ready", "ok")); return td; }
+  const st = libState(r);
+  td.append(el("div", { class: "pcell" },
+    el("button", { class: "patch-btn", type: "button", title: "View the patch", onclick: () => viewPatch(r) }, icon("i-file"), "View"),
+    st === "saved" ? el("span", { class: "lib ok", title: "Saved in the patch library" + (libOf(r)?.path ? "\n" + libOf(r).path : ""), textContent: "✓" })
+      : st === "stale" ? el("span", { class: "lib warn", title: "Jira has a newer patch than the saved copy. Open it and save again.", textContent: "↻" }) : null));
+  return td;
+}
 /* ---------- "higher version than the closed ticket" CVE check ---------- */
 const CVE_WORD = { alpine: "Alpine", debian: "Debian" };
 function cveInfo(r) { return (data.cve && data.cve[r.key]) || null; }
@@ -598,6 +652,55 @@ async function loadCve(t) {
 }
 const newPill = r => newKeys.has(r.key) ? el("span", { class: "newpill", textContent: "New" }) : null;
 
+/* ---------- pipeline outcome (reports_json_final_report.json) ---------- */
+// What to do next with a ticket, from the pipeline's own verdict plus whether an MR exists. "Ready" in the report means a person reviews the MR and then merges.
+function outcomeOf(r) {
+  const o = testsOf(r)?.outcome; if (!o) return null;
+  const mr = mrKind(r), st = o.status || "", pick = (kind, label, cls, rank) => ({ kind, label, cls, rank, o });
+  if (mr === "merged") return pick("merged", "Merged", "ok", 8);
+  if (st === "ALREADY_FIXED" || st === "OS_DISTRO_FIXED") return pick("noaction", "No action · already fixed", "info", 5);
+  if (st === "EXACT_MATCH") return pick("review", "Existing patch · review & deploy", "ok", 0);
+  if (st === "PATCH_GENERATED") {
+    if (o.ready) return mr === "opened" ? pick("review", "Review & merge", "ok", 0) : pick("nomr", "Patch ready · no MR yet", "warn", 1);
+    return mr === "opened" ? pick("careful", "MR open · review carefully", "warn", 2) : pick("nomr", "Patch generated · no MR yet", "warn", 1);
+  }
+  if (st === "BLOCKED") return pick("blocked", "Blocked", "bad", 4);
+  if (st === "PATCHING_FAILED" || o.overall === "PARTIAL_SUCCESS") return pick("failed", "Patching failed", "bad", 3);
+  if (st === "NO_PATCH_AVAILABLE") return pick("nofix", "No fix available", "", 6);
+  if (st === "NO_NEW_INSIGHT") return pick("noinsight", "No new insight", "", 7);
+  return pick("other", st ? st.toLowerCase().replace(/_/g, " ") : "Unknown", "", 9);
+}
+const OUT_FILTER = { review: ["review"], attention: ["nomr", "careful"], noaction: ["noaction", "merged"], stuck: ["blocked", "failed", "nofix", "noinsight"] };
+const outMatch = (r, v) => !v || (v === "none" ? !outcomeOf(r) : (OUT_FILTER[v] || []).includes(outcomeOf(r)?.kind));
+function outcomeCell(r) {
+  const td = el("td", { class: "outcome" }), x = outcomeOf(r);
+  if (!x) { td.append(el("span", { class: "none", textContent: data.tests ? "—" : (testsLoading ? "…" : "—") })); return td; }
+  const open = expanded.has(r.key), sev = x.o.severity;
+  td.append(el("div", { class: "ocell" },
+    el("button", { class: "obtn", type: "button", title: (x.o.recommendation || "") + (x.o.recommendation ? "\n\n" : "") + (open ? "Click to hide details" : "Click for details"), onclick: () => { open ? expanded.delete(r.key) : expanded.add(r.key); render(); } },
+      el("span", { class: "ochip " + x.cls, textContent: x.label })),
+    sev ? el("span", { class: "sev " + sev.toLowerCase(), title: x.o.cvss != null ? "CVSS " + x.o.cvss : "Severity", textContent: sev }) : null));
+  return td;
+}
+const dur = s => s == null ? "" : s >= 3600 ? (s / 3600).toFixed(1) + " h" : s >= 60 ? Math.round(s / 60) + " min" : Math.round(s) + " s";
+function outcomeBox(r, x) {
+  const o = x.o, retries = [o.attempts != null ? o.attempts + " attempt" + (o.attempts === 1 ? "" : "s") : "", o.repairs ? o.repairs + " repair" + (o.repairs === 1 ? "" : "s") : "", o.build_retries ? o.build_retries + " build retr" + (o.build_retries === 1 ? "y" : "ies") : ""].filter(Boolean).join(", ");
+  return el("div", { class: "tbox obox" }, el("h4", { textContent: "Pipeline outcome" }),
+    el("div", {}, el("span", { class: "ochip " + x.cls, textContent: x.label })),
+    o.recommendation ? el("p", { class: "rec", textContent: o.recommendation }) : null,
+    o.severity ? kv("Severity", o.severity + (o.cvss != null ? " · CVSS " + o.cvss : "") + (o.cwe ? " · " + o.cwe + (o.cwe_name ? " " + o.cwe_name : "") : "")) : null,
+    o.fix_version ? kv("Fixed in", o.fix_version) : null,
+    o.patch_source ? kv("Patch source", o.patch_source.toLowerCase() + (o.quality ? " · " + o.quality.toLowerCase().replace(/_/g, " ") : "")) : null,
+    o.complexity ? kv("Complexity", o.complexity.toLowerCase()) : null,
+    o.backport_warnings.length ? kv("Backport notes", o.backport_warnings.join("; ")) : null,
+    o.confidence ? kv("Patch confidence", o.confidence) : null,
+    o.fp_odds != null ? el("div", { class: "kv", title: "The pipeline's own estimate that this CVE does not really affect the package (1 = very likely real, 10 = very likely a false positive)." }, el("span", { class: "k", textContent: "False-positive odds" }), el("span", { class: "v", textContent: o.fp_odds + " / 10" })) : null,
+    retries ? kv("Effort", retries) : null,
+    o.duration != null ? kv("Pipeline run", dur(o.duration)) : null,
+    o.unavailable.length ? kv("Missing evidence", o.unavailable.map(u => u.replace(/_/g, " ")).join(", ")) : null,
+    o.research_reason ? el("p", { class: "treason", textContent: o.research_reason }) : null);
+}
+
 /* ---------- test reports ---------- */
 const GATE_LABEL = { drop_in: "Not drop-in", build_passed: "Build", security_passed: "Security", fuzz_passed: "Fuzz", unit_after_passed: "Unit tests (after)",
   integration_after_passed: "Integration (after)", malware_not_malicious: "Malware", wheel_parity_passed: "Wheel parity" };
@@ -623,6 +726,11 @@ function testsCell(r) {
   if (!t) { td.append(el("span", { class: "none", textContent: data.tests ? (r.key in data.tests ? "Unavailable" : "No report") : (testsLoading ? "…" : "—") })); return td; }
   const open = expanded.has(r.key);
   const gates = t.failed_gates || [];
+  if (outcomeOf(r)?.kind === "noaction") {      // nothing to patch, so test chips would only mislead
+    td.append(el("button", { class: "tcell", type: "button", title: "No patch was needed, so the test results do not matter. Click for the details.", onclick: () => { open ? expanded.delete(r.key) : expanded.add(r.key); render(); } },
+      el("span", { class: "tchip", textContent: "Not needed" })));
+    return td;
+  }
   td.append(el("button", { class: "tcell", type: "button", title: open ? "Hide details" : "Show details", onclick: () => { open ? expanded.delete(r.key) : expanded.add(r.key); render(); } },
     chip("Unit", [t.unit.before, t.unit.after], `Unit tests — before: ${WORD(t.unit.before)}, after: ${WORD(t.unit.after)}`),
     chip("Integ", [t.integration.before, t.integration.after], `Integration tests — before: ${WORD(t.integration.before)}, after: ${WORD(t.integration.after)}`),
@@ -646,7 +754,7 @@ function causesOf(r) {
   for (const s of [t.unit, t.integration]) if (s && (s.before === "error" || s.after === "error")) { const c = causeOf(s.reason); seen.set(c.label, c); }
   return [...seen.values()];
 }
-function testsDetail(r, t, cols = 10) {
+function testsDetail(r, t, cols = 11) {
   const stage = (title, s) => el("div", { class: "tbox" }, el("h4", { textContent: title }),
     kv("Before patch", verdict(s.before, s.before_counts)), kv("After patch", verdict(s.after, s.after_counts)),
     s.regression ? kv("Regression", s.regression.replace(/_/g, " ")) : null,
@@ -662,7 +770,7 @@ function testsDetail(r, t, cols = 10) {
     t.patch_source ? kv("Patch source", t.patch_source) : null,
     t.research_outcome ? kv("Research", t.research_outcome) : null,
     t.reason ? el("p", { class: "treason", textContent: t.reason }) : null);
-  return el("tr", { class: "tdetail" }, el("td", { colSpan: cols }, el("div", { class: "tgrid" }, stage("Unit tests", t.unit), stage("Integration tests", t.integration), checks, merge)));
+  return el("tr", { class: "tdetail" }, el("td", { colSpan: cols }, el("div", { class: "tgrid" }, outcomeOf(r) ? outcomeBox(r, outcomeOf(r)) : null, stage("Unit tests", t.unit), stage("Integration tests", t.integration), checks, merge)));
 }
 async function loadTests(t) {
   testsLoading = true; render();
@@ -682,6 +790,7 @@ function renderTodo() {
     && (!$("patchf").value || r.patch === $("patchf").value)
     && (!$("attnf").value || ($("attnf").value === "ready" ? ready(r) : $("attnf").value === "higher" ? !!r.closed_ref : $("attnf").value === "cvefixed" ? cveFixed(r) : attention(r)))
     && (!$("testf").value || testState(r) === $("testf").value)
+    && outMatch(r, $("outf").value)
     && (!causeSel.size || causesOf(r).some(c => causeSel.has(c.label)))
     && (!gateSel.size || (testsOf(r)?.failed_gates || []).some(g => gateSel.has(g)))
     && match(q, r.key, r.vuln_id, r.ecosystem, r.package, r.version));
@@ -709,13 +818,14 @@ function renderTodo() {
       el("td", { class: "pkg", textContent: r.package }),
       el("td", { class: "ver mono", textContent: r.version }),
       patchCell(r),
+      outcomeCell(r),
       testsCell(r),
       ...mrCells(r)));
     const t = testsOf(r);
     if (t && expanded.has(r.key)) body.append(testsDetail(r, t));
   }
   const head = [sortTh("Ticket", "ticket", "todo"), sortTh("Assigned", "assigned", "todo"), sortTh("Vulnerability", "vuln", "todo"), sortTh("Ecosystem", "eco", "todo"), sortTh("Package", "pkg", "todo"), sortTh("Version", "ver", "todo"),
-    sortTh("Patch", "patch", "todo"), sortTh("Tests", "tests", "todo"), sortTh("MR", "mr", "todo"), el("th")];
+    sortTh("Patch", "patch", "todo"), sortTh("Outcome", "outcome", "todo"), sortTh("Tests", "tests", "todo"), sortTh("MR", "mr", "todo"), el("th")];
   $("content").replaceChildren(el("div", { class: "card" },
     el("div", { class: "card-h" }, el("h2", { textContent: "Tickets" }), pill(shown.length + (filtersActive() ? " of " + rows.length : ""), "plain")),
     el("div", { class: "scroll" }, el("table", {}, el("thead", {}, el("tr", {}, ...head)), body))));
@@ -746,6 +856,7 @@ function renderDone() {
     && (!by.size || by.has(r.resolved_by))
     && (!$("patchf").value || r.patch === $("patchf").value)
     && (!$("testf").value || testState(r) === $("testf").value)
+    && outMatch(r, $("outf").value)
     && (!causeSel.size || causesOf(r).some(c => causeSel.has(c.label)))
     && (!gateSel.size || (testsOf(r)?.failed_gates || []).some(g => gateSel.has(g)))
     && match(q, r.key, r.resolved_by, r.date, r.package, r.version, r.vuln_id, r.status, r.ecosystem));
@@ -774,12 +885,13 @@ function renderDone() {
       el("td", {}, statusPill(r.status)),
       el("td", { class: "num mono", textContent: new Date(r.done_at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", hour12: true }) }),
       patchCell(r),
+      outcomeCell(r),
       testsCell(r),
       ...mrCells(r))));
-    groups[d].forEach(r => { const t = testsOf(r); if (t && expanded.has(r.key)) { const row = testsDetail(r, t, 11); body.querySelector(`#dr-${r.key}`)?.after(row); } });
+    groups[d].forEach(r => { const t = testsOf(r); if (t && expanded.has(r.key)) { const row = testsDetail(r, t, 12); body.querySelector(`#dr-${r.key}`)?.after(row); } });
     return el("div", { class: "card" },
       el("div", { class: "card-h day-h" }, el("div", { class: "t" }, rel || d, rel ? el("span", { class: "d", textContent: d }) : null), pill(groups[d].length + " ticket" + (groups[d].length > 1 ? "s" : ""), "plain")),
-      el("div", { class: "scroll" }, el("table", {}, el("thead", {}, el("tr", {}, sortTh("Ticket", "ticket", "done"), sortTh("Ecosystem", "eco", "done"), sortTh("Package", "pkg", "done"), sortTh("Version", "ver", "done"), sortTh("Resolved by", "by", "done"), sortTh("Status", "status", "done"), sortTh("Time", "time", "done"), sortTh("Patch", "patch", "done"), sortTh("Tests", "tests", "done"), sortTh("MR", "mr", "done"), el("th"))), body)));
+      el("div", { class: "scroll" }, el("table", {}, el("thead", {}, el("tr", {}, sortTh("Ticket", "ticket", "done"), sortTh("Ecosystem", "eco", "done"), sortTh("Package", "pkg", "done"), sortTh("Version", "ver", "done"), sortTh("Resolved by", "by", "done"), sortTh("Status", "status", "done"), sortTh("Time", "time", "done"), sortTh("Patch", "patch", "done"), sortTh("Outcome", "outcome", "done"), sortTh("Tests", "tests", "done"), sortTh("MR", "mr", "done"), el("th"))), body)));
   });
   const days = Object.keys(groups).sort();
   if (days.length > 1) {   // per-day trend: who closed what
@@ -798,7 +910,7 @@ function renderDone() {
   $("content").replaceChildren(...cards);
 }
 
-const SETS = { eco: ecoSel, pkg: pkgSel, ver: verSel, by: bySel, gate: gateSel, cause: causeSel }, SELECTS = ["mrf", "patchf", "attnf", "testf", "auto"];
+const SETS = { eco: ecoSel, pkg: pkgSel, ver: verSel, by: bySel, gate: gateSel, cause: causeSel }, SELECTS = ["mrf", "patchf", "attnf", "testf", "outf", "auto"];
 function savePrefs() {
   store.set("prefs", { tab, q: $("q").value, days: $("days").value, sortBy,
     sets: Object.fromEntries(Object.entries(SETS).map(([k, v]) => [k, [...v]])), sel: Object.fromEntries(SELECTS.map(id => [id, $(id).value])) });
@@ -833,6 +945,7 @@ async function load(silent) {
     render();
     loadTests(t);      // fills the Tests column in the background
     loadCve(t);        // and the CVE check for "higher version" tickets
+    loadLib();         // and which patches are already saved in the library
     if (t === "todo" && !gitlabOk) notice("Close MR is disabled — run  python3 app.py --setup-gitlab  and restart to enable it.");
   } catch (e) {
     if (my === reqSeq) { $("content").replaceChildren(); $("stats").replaceChildren(); notice("Couldn’t load tickets: " + e.message, true); }
@@ -858,7 +971,11 @@ async function viewPatch(r) {
   const body = el("div", { class: "none", style: "padding:28px 18px", textContent: "Loading patch…" });
   const title = el("h3", { textContent: r.package ? `${r.key} · ${r.package} ${r.version}` : r.key });
   const modal = el("div", { class: "modal pview", role: "dialog", "aria-label": "Patch" }, el("div", { class: "ph" }, title,
-    el("span", { class: "meta", id: "pmeta" }), el("button", { class: "btn", type: "button", id: "pcopy", textContent: "Copy", disabled: true }),
+    el("span", { class: "meta", id: "pmeta" }),
+    el("button", { class: "btn primary", type: "button", id: "psave", textContent: "Save to library", disabled: true }),
+    el("button", { class: "btn", type: "button", id: "pprompt", textContent: "Copy prompt", disabled: true, title: "Copy a ready-made instruction for Claude or Cursor, with the path of the saved patch" }),
+    el("button", { class: "btn", type: "button", id: "pfolder", textContent: "Show in folder", hidden: true }),
+    el("button", { class: "btn", type: "button", id: "pcopy", textContent: "Copy text", disabled: true }),
     el("button", { class: "btn", type: "button", id: "pdl", textContent: "Download", disabled: true }), el("button", { class: "btn", type: "button", textContent: "Close", onclick: closePatch })), body);
   const ov = el("div", { class: "overlay pv", onclick: e => { if (e.target === ov) closePatch(); } }, modal);
   document.body.append(ov); document.addEventListener("keydown", patchKey);
@@ -872,9 +989,27 @@ async function viewPatch(r) {
     }
     body.replaceWith(pre);
     $("pmeta").textContent = `${p.filename} · +${adds} −${dels}` + (p.truncated ? " · truncated at 1 MB" : "");
-    $("pcopy").disabled = $("pdl").disabled = false;
-    $("pcopy").onclick = async () => { try { await navigator.clipboard.writeText(p.text); toast("Patch copied"); } catch (e) { toast("Couldn’t copy", true); } };
-    $("pdl").onclick = () => { const u = URL.createObjectURL(new Blob([p.text], { type: "text/plain" })); const a = el("a", { href: u, download: p.filename || "patch.patch" }); document.body.append(a); a.click(); a.remove(); URL.revokeObjectURL(u); };
+    $("pcopy").disabled = $("pdl").disabled = $("psave").disabled = $("pprompt").disabled = false;
+    const refresh = () => { const st = libState(r); $("psave").textContent = st === "saved" ? "Saved ✓ (save again)" : st === "stale" ? "Update saved copy" : "Save to library"; $("pfolder").hidden = st === "none"; };
+    refresh();
+    const saveNow = async () => {
+      let res = await savePatches([r]);
+      const c = res.results.find(x => x.conflict);
+      if (c && confirm(`${c.other_ticket} already saved a different patch for ${r.vuln_id} / ${r.package} ${r.version}.\n\nReplace it with the patch from ${r.key}? ${c.other_ticket} will be listed under "also_tickets" in info.json.`)) res = await savePatches([r], true);
+      refresh(); return res;
+    };
+    $("psave").onclick = async () => { try { const res = await saveNow(); toast(libSummary(res), res.results.some(x => x.status === "failed")); } catch (e) { toast("Couldn’t save: " + e.message, true); } };
+    $("pprompt").onclick = async () => {
+      try {
+        let why = "";
+        if (libState(r) !== "saved") { const res = await saveNow(); why = res.results.find(x => x.status === "failed")?.error || ""; }   // make sure the file is really there first
+        const path = libOf(r)?.path; if (!path) throw new Error(why || "the patch could not be saved");
+        await navigator.clipboard.writeText(promptFor(r, path)); toast("Prompt copied — paste it into Claude or Cursor");
+      } catch (e) { toast("Couldn’t copy the prompt: " + e.message, true); }
+    };
+    $("pfolder").onclick = async () => { try { await post("/api/reveal-patch", { key: r.key }); } catch (e) { toast(e.message, true); } };
+    $("pcopy").onclick = async () => { try { await navigator.clipboard.writeText(p.text); toast("Patch text copied"); } catch (e) { toast("Couldn’t copy", true); } };
+    $("pdl").onclick = () => { const u = URL.createObjectURL(new Blob([p.text], { type: "text/plain" })); const a = el("a", { href: u, download: (r.vuln_id ? r.vuln_id.replace(/[^A-Za-z0-9._-]/g, "_") : (p.filename || "patch")) + ".patch" }); document.body.append(a); a.click(); a.remove(); URL.revokeObjectURL(u); };
   } catch (e) { body.textContent = "Couldn’t load the patch: " + e.message; }
 }
 /* ---------- export to txt ---------- */
@@ -913,6 +1048,14 @@ $("export").onclick = () => {
   toast(`Exported ${view[tab].length} ticket(s)`);
 };
 
+$("savepatches").onclick = async () => {
+  const n = view[tab].filter(r => r.has_patch_file).length;
+  if (!n) return toast("No patches to save in this view.", true);
+  $("savepatches").disabled = true;
+  try { const res = await savePatches(view[tab]); toast(libSummary(res), res.results.some(x => x.status === "failed")); }
+  catch (e) { toast("Couldn’t save the patches: " + e.message, true); }
+  finally { $("savepatches").disabled = false; }
+};
 $("copykeys").onclick = async () => {
   const keys = view[tab].map(r => r.key).join("\n");
   if (!keys) return toast("Nothing to copy.", true);
@@ -923,14 +1066,14 @@ $("copykeys").onclick = async () => {
 $("tab-todo").onclick = () => show("todo");
 $("tab-done").onclick = () => show("done");
 $("refresh").onclick = () => load();
-$("days").onchange = () => load(); $("project").onchange = () => { data = { todo: null, done: null, tests: null, cve: null }; expanded.clear(); load(); };
+$("days").onchange = () => load(); $("project").onchange = () => { data = { todo: null, done: null, tests: null, cve: null, lib: null }; expanded.clear(); load(); };
 $("q").oninput = render;
-["mrf", "patchf", "attnf", "testf"].forEach(id => $(id).onchange = render);
+["mrf", "patchf", "attnf", "testf", "outf"].forEach(id => $(id).onchange = render);
 // Changing a higher dropdown resets the ones below it (ecosystem -> package -> version).
-$("clear").onclick = () => { [ecoSel, pkgSel, verSel, bySel, gateSel, causeSel].forEach(s => s.clear()); ["eco", "pkg", "ver", "by", "gate", "cause"].forEach(n => $(n + "-search").value = ""); ["mrf", "patchf", "attnf", "testf"].forEach(id => $(id).value = ""); $("q").value = ""; render(); };
+$("clear").onclick = () => { [ecoSel, pkgSel, verSel, bySel, gateSel, causeSel].forEach(s => s.clear()); ["eco", "pkg", "ver", "by", "gate", "cause"].forEach(n => $(n + "-search").value = ""); ["mrf", "patchf", "attnf", "testf", "outf"].forEach(id => $(id).value = ""); $("q").value = ""; render(); };
 
 (async () => {
-  try { const c = await api("/api/config"); $("project").value = c.project; gitlabOk = c.gitlab; } catch (e) {}
+  try { const c = await api("/api/config"); $("project").value = c.project; gitlabOk = c.gitlab; libRoot = c.patches_dir || ""; } catch (e) {}
   restorePrefs();
   show(tab, true);
   let timer = null;

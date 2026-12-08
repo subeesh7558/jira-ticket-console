@@ -1,3 +1,4 @@
+import json
 import unittest
 
 from report_summary import summarize
@@ -107,6 +108,46 @@ class SummaryTests(unittest.TestCase):
         self.assertIsNone(summarize(None, m)["unit"]["after"])
         m = merge(unit_after_passed=True, unit_validation_evidence="executed")
         self.assertIs(summarize(None, m)["unit"]["after"], True)
+
+
+class FinalReport(unittest.TestCase):
+    FINAL = {"pipeline_status": "completed", "duration_seconds": 12.5,
+             "verdict": {"overall": "SUCCESS_WITH_WARNINGS", "status": "PATCH_GENERATED", "patch_quality": "VERIFIED", "ready_for_deployment": False,
+                         "recommendation": "Human review needed. Key sk-proj-ABCDEF123456 leaked.",
+                         "auto_merge_eligibility": {"tier": "human_review", "eligible": False, "failed_gates": ["security_passed", "drop_in"],
+                                                    "unavailable_evidence": ["unit_after_evidence"]}},
+             "vulnerability_details": {"severity": "high", "cvss_score": 7.5, "cwe": "CWE-400", "fp_odds": 3},
+             "research": {"research_outcome": "FIX_AVAILABLE", "patch_source": "UPSTREAM", "patch_creator_attempts": 1,
+                          "patch_metadata": {"fix_version": "io.netty:netty-codec 4.1.133.Final"},
+                          "complexity_report": {"score": "LOW", "backport_risk": {"warnings": ["w1", 5]}}},
+             "patching": {"mr_url": "https://gitlab.example/mr/1", "patch_confidence": "high"},
+             "summary": {"poc": {"discovery": {"failure": {"reason": "401 Incorrect API key provided: sk-proj-SECRET"}}}}}
+
+    def test_no_final_report_means_no_outcome(self):
+        self.assertIsNone(summarize(None, None)["outcome"])
+        self.assertIsNone(summarize(None, None, final={})["outcome"])
+
+    def test_outcome_fields(self):
+        s = summarize(None, None, final=self.FINAL); o = s["outcome"]
+        self.assertEqual((o["status"], o["ready"], o["severity"], o["cvss"], o["fp_odds"]), ("PATCH_GENERATED", False, "HIGH", 7.5, 3))
+        self.assertEqual((o["fix_version"], o["complexity"], o["backport_warnings"], o["attempts"]), ("io.netty:netty-codec 4.1.133.Final", "LOW", ["w1"], 1))
+        self.assertEqual(o["unavailable"], ["unit_after_evidence"])
+        self.assertEqual((s["tier"], s["failed_gates"]), ("human_review", ["security_passed", "drop_in"]))   # gates fall back to the final report
+
+    def test_secrets_never_reach_the_summary(self):
+        text = json.dumps(summarize(None, None, final=self.FINAL))
+        self.assertNotIn("sk-proj", text); self.assertNotIn("SECRET", text)
+
+    def test_unit_verdicts_fall_back_to_the_final_report(self):
+        final = {"summary": {"unit_before": {"ran": True, "outcome": "passed", "total": 13, "passed_tests": 13, "failed": 0, "skipped_tests": 0},
+                             "unit_tests": {"ran": False, "outcome": None}}}
+        s = summarize(None, None, final=final)
+        self.assertIs(s["unit"]["before"], True); self.assertIsNone(s["unit"]["after"])
+        self.assertEqual(s["unit"]["before_counts"]["total"], 13)
+
+    def test_garbage_is_tolerated(self):
+        o = summarize(None, None, final={"verdict": "x", "research": [], "vulnerability_details": 3, "patching": None})["outcome"]
+        self.assertIsNone(o["status"]); self.assertEqual(o["backport_warnings"], [])
 
 
 if __name__ == "__main__":

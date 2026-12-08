@@ -111,6 +111,42 @@ Click a chip to open the distro's own page for that CVE; hover it for the detail
 
 The answer comes from the distro's public security data (Alpine's `secdb.alpinelinux.org` and Debian's security tracker), downloaded as whole files and cached for 6 hours in `~/.config/jira-pull-script/cve_sources/`. Nothing about your tickets is sent anywhere. Only Alpine and Debian tickets are covered for now.
 
+## Outcome column (the pipeline's final report)
+
+Each ticket's `reports_json_final_report.json` is the pipeline's own conclusion, so the **Outcome** column (To Do and Done) turns it into "what do I do next". Click the chip for the recommendation, severity and CVSS, the fixed-in version, patch source, complexity and backport notes, retries and what evidence is missing.
+
+| Chip | Meaning |
+|------|---------|
+| Review & merge | The report says ready for deployment and an MR is open. A person still reviews the MR before merging. |
+| MR open · review carefully | An MR exists, but the report says it is **not** ready (usually: no unit or integration proof after the patch, or the security or drop-in gate failed) |
+| Patch generated · no MR yet | A patch exists but no MR is linked on the ticket |
+| No action · already fixed | The version or distro already has the fix. Nothing to merge. |
+| Blocked / Patching failed / No fix available / No new insight | Nothing to merge yet. Click for the reason. |
+| Merged | The MR is already merged |
+
+A small badge shows the severity. Use the **Outcome** filter, or **Show → Ready to merge**, to narrow the list. Free-text failure messages in the report are never displayed, because they can quote credentials.
+
+## Patch library (for Claude, Cursor and you)
+
+Instead of downloading a patch from Jira every time, save it once into a folder on your computer with a fixed layout. By default that folder is `~/Documents/Patches` (change it with `python3 app.py --patches-dir /some/folder`).
+
+```
+~/Documents/Patches/
+  AGENTS.md, CLAUDE.md      tell an AI assistant how to use the folder
+  patches.json              index of everything saved, by CVE and by ticket
+  maven/com.google.guava__guava/32.1.2-jre/CVE-2026-102554/
+      CVE-2026-102554.patch the patch, byte for byte as attached to the ticket
+      info.json             ticket link, merge request, SHA-256, when it was saved
+```
+
+- **Save one:** click **View** on a ticket, then **Save to library**. A green ✓ appears next to View. A yellow ↻ means Jira has a newer patch than your saved copy.
+- **Save many:** the **Save patches** button in the top bar saves every patch in the current view (filter to a package and version first).
+- **Copy prompt:** in the patch viewer. It saves the patch if needed and copies a ready-made instruction with the full path, for example *"Apply the patch at /Users/you/Documents/Patches/.../CVE-2026-102554.patch to com.google.guava:guava 32.1.2-jre (CVE-2026-102554)... do not download anything from Jira"*. Paste it into Claude or Cursor.
+- **Show in folder:** reveals the saved file in Finder.
+- **Find from a terminal:** `python3 patch_library.py find CVE-2026-102554 --package guava --version 32.1.2-jre`.
+
+Folder names replace `/` and `:` with `__` (`com.google.guava:guava` becomes `com.google.guava__guava`). For OS packages the version folder is the distro release (`alpine/nginx/3.15/`). If a ticket's package or version changes, the old copy is removed so there is never a stale twin. Patches are internal files: keep this folder out of any public repository.
+
 ## 6. Command-line scripts
 
 The original scripts still work and write text files:
@@ -138,6 +174,7 @@ python3 get_done_tickets.py --project TP 3      # last 3 days, writes done_issue
 |------|---------|
 | `app.py` | Local server and API (Jira, GitLab) |
 | `cve_check.py` | Looks a CVE up in Alpine / Debian security data (with unit tests in `test_cve_check.py`) |
+| `patch_library.py` | The local patch library: folder layout, index and lookup (with unit tests in `test_patch_library.py`) |
 | `report_summary.py` | Turns the report attachments into a test summary (with unit tests in `test_report_summary.py`) |
 | `index.html` | The web page |
 | `fonts/` | Self-hosted fonts, so the page works offline |
