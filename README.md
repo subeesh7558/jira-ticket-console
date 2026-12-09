@@ -6,6 +6,7 @@ A small local website for your Jira vulnerability tickets.
 - **Done tab:** recently resolved tickets, grouped by day, with who resolved them and the ticket status.
 - **Test reports (To Do):** a Tests column that reads each ticket's report attachments and shows unit, integration, security and build results at a glance. Click it to expand the details.
 - **Close MR button:** closes a GitLab merge request from the page. It only shows for MRs that are still open.
+- **How it works button:** a built-in guide in the top bar. It shows a ticket's journey step by step, what each Outcome chip means and what to do (with your live counts), how the patch library works, and what happens behind the scenes. See also [ARCHITECTURE.md](ARCHITECTURE.md) for developers.
 - **Filters and export:** filter by ecosystem or search text, and export the current view to a `.txt` file.
 
 It runs on your own machine and only listens on `localhost`. Your tokens stay on the server and are never sent to the browser.

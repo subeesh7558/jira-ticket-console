@@ -98,6 +98,48 @@
   .tchip { font-size:11.5px; font-weight:600; padding:1px 7px; border-radius:6px; white-space:nowrap; background:color-mix(in srgb, var(--faint) 16%, transparent); color:var(--muted); }
   .tchip.ok { background:var(--ok-soft); color:var(--ok); } .tchip.bad { background:var(--bad-soft); color:var(--bad); } .tchip.warn { background:var(--warn-soft); color:var(--warn); }
   .tgate { font-size:11.5px; font-weight:600; color:var(--warn); white-space:nowrap; }
+  /* ---------- "How it works" guide ---------- */
+  .modal.guide { max-width:min(1120px, 96vw); width:100%; max-height:92vh; display:flex; flex-direction:column; padding:0; overflow:hidden; }
+  .guide .gh { display:flex; align-items:center; gap:14px; padding:18px 22px 0; }
+  .guide .gh h3 { margin:0; font-size:19px; letter-spacing:-.02em; }
+  .guide .gh p { margin:2px 0 0; font-size:13px; color:var(--muted); }
+  .guide .gh .grow { flex:1; }
+  .guide .gtabs { flex:none; display:flex; gap:4px; padding:14px 22px 0; border-bottom:1px solid var(--line); overflow-x:auto; }
+  .guide .gtab { appearance:none; border:0; background:transparent; font:inherit; font-size:13.5px; font-weight:600; color:var(--muted); padding:9px 14px; cursor:pointer; border-bottom:2px solid transparent; margin-bottom:-1px; white-space:nowrap; }
+  .guide .gtab:hover { color:var(--fg); }
+  .guide .gtab.on { color:var(--accent); border-bottom-color:var(--accent); }
+  .guide .gbody { padding:22px; overflow:auto; min-height:0; flex:1 1 auto; }
+  .guide .gh { flex:none; }
+  .orow .ochip { justify-self:start; }
+  .guide h4 { margin:0 0 4px; font-size:13px; text-transform:uppercase; letter-spacing:.07em; color:var(--faint); }
+  .guide .lead { margin:0 0 18px; color:var(--muted); font-size:14px; max-width:78ch; }
+  .flow { display:grid; grid-template-columns:repeat(5, minmax(0,1fr)); gap:14px; position:relative; margin-bottom:18px; }
+  .fstep { appearance:none; text-align:left; font:inherit; color:inherit; cursor:pointer; background:var(--surface-2); border:1px solid var(--line); border-radius:14px; padding:14px 14px 16px; position:relative; transition:transform .15s, border-color .15s, background .15s; }
+  .fstep:hover { transform:translateY(-2px); border-color:var(--line-strong); }
+  .fstep.on { border-color:var(--accent); background:var(--accent-soft); box-shadow:0 0 0 3px var(--accent-soft); }
+  .fstep .no { width:26px; height:26px; border-radius:99px; display:grid; place-items:center; font-weight:700; font-size:12.5px; background:var(--accent); color:#fff; margin-bottom:10px; }
+  .fstep b { display:block; font-size:14px; margin-bottom:3px; letter-spacing:-.01em; }
+  .fstep span.where { font-size:12px; color:var(--faint); }
+  .fstep:not(:last-child)::after { content:""; position:absolute; top:26px; right:-15px; width:16px; height:2px; background:linear-gradient(90deg, var(--accent), var(--accent-2)); z-index:1; }
+  .fstep:not(:last-child)::before { content:""; position:absolute; top:22px; right:-17px; border:5px solid transparent; border-left:7px solid var(--accent-2); z-index:1; }
+  .fdetail { display:grid; grid-template-columns:repeat(auto-fit, minmax(240px,1fr)); gap:14px; animation:fade .15s; }
+  .fdetail .fbox { background:var(--surface-2); border:1px solid var(--line); border-radius:12px; padding:14px 16px; }
+  .fdetail .fbox p { margin:0; font-size:13.5px; line-height:1.55; color:var(--fg); }
+  .fdetail .fbox.do { border-color:color-mix(in srgb, var(--accent) 40%, var(--line)); }
+  .otable { display:grid; gap:8px; }
+  .orow { display:grid; grid-template-columns:230px 1fr 54px; gap:14px; align-items:center; background:var(--surface-2); border:1px solid var(--line); border-radius:12px; padding:11px 14px; }
+  .orow .what { font-size:13.5px; line-height:1.5; } .orow .what b { display:block; font-size:12px; color:var(--faint); text-transform:uppercase; letter-spacing:.06em; margin-bottom:1px; }
+  .orow .cnt { text-align:right; font-weight:700; font-size:18px; color:var(--muted); } .orow .cnt small { display:block; font-size:10.5px; font-weight:500; color:var(--faint); }
+  .gcols { display:grid; grid-template-columns:repeat(auto-fit, minmax(260px,1fr)); gap:14px; margin-bottom:14px; }
+  .gcard { background:var(--surface-2); border:1px solid var(--line); border-radius:14px; padding:16px; }
+  .gcard h5 { margin:0 0 8px; font-size:14px; } .gcard ul { margin:0; padding-left:18px; color:var(--muted); font-size:13.5px; line-height:1.65; } .gcard li b { color:var(--fg); font-weight:600; }
+  .gcard.ok { border-color:color-mix(in srgb, var(--ok) 35%, var(--line)); } .gcard.warn { border-color:color-mix(in srgb, var(--warn) 35%, var(--line)); }
+  .mini { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-bottom:16px; }
+  .mini .node { background:var(--accent-soft); color:var(--accent); font-weight:600; font-size:13px; padding:7px 13px; border-radius:99px; }
+  .mini .arrow { color:var(--faint); font-size:16px; }
+  .tree { background:var(--surface-2); border:1px solid var(--line); border-radius:12px; padding:14px 16px; font:12.5px/1.7 "JetBrains Mono", ui-monospace, Menlo, monospace; color:var(--muted); white-space:pre; overflow:auto; margin-bottom:14px; }
+  .tree b { color:var(--accent); font-weight:600; }
+  @media (max-width:900px) { .flow { grid-template-columns:1fr; } .fstep:not(:last-child)::after, .fstep:not(:last-child)::before { display:none; } .orow { grid-template-columns:1fr; } .orow .cnt { text-align:left; } }
   .ocell { display:flex; flex-direction:column; align-items:flex-start; gap:4px; }
   .obtn { appearance:none; border:0; background:transparent; padding:0; margin:0; cursor:pointer; text-align:left; font:inherit; }
   .ochip { display:inline-flex; align-items:center; gap:5px; font-size:12px; font-weight:600; padding:2px 9px; border-radius:99px; white-space:nowrap; background:color-mix(in srgb, var(--faint) 16%, transparent); color:var(--muted); }
@@ -293,6 +335,7 @@
   <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5 9-10"/></symbol>
   <symbol id="i-bolt" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></symbol>
   <symbol id="i-warn" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17.5v.01"/></symbol>
+  <symbol id="i-help" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.3a2.6 2.6 0 0 1 5 .9c0 1.7-2.5 2.1-2.5 3.6"/><circle cx="12" cy="17.2" r=".6" fill="currentColor"/></symbol>
   <symbol id="i-inbox" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 13h5l1.5 3h5L16 13h5"/><path d="M5 5h14l2 8v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-6z"/></symbol>
 </svg>
 
@@ -308,6 +351,7 @@
     <div class="field proj"><label for="project">Project</label><input id="project" type="text" spellcheck="false"></div>
     <div class="field days" id="days-wrap" hidden><label for="days">Days</label><input id="days" type="number" min="1" max="90" value="1"></div>
     <div class="field"><label for="auto">Auto</label><select id="auto"><option value="0">Off</option><option value="300">5 min</option><option value="600">10 min</option></select></div>
+    <button class="btn" id="guide" title="How the whole flow works, step by step"><svg><use href="#i-help"/></svg>How it works</button>
     <button class="btn" id="savepatches" title="Save the patches of the tickets you are looking at into the patch library folder">Save patches</button>
     <button class="btn" id="copykeys" title="Copy the ticket keys you are looking at">Copy keys</button>
     <button class="btn" id="export"><svg><use href="#i-download"/></svg>Export TXT</button>
@@ -1012,6 +1056,100 @@ async function viewPatch(r) {
     $("pdl").onclick = () => { const u = URL.createObjectURL(new Blob([p.text], { type: "text/plain" })); const a = el("a", { href: u, download: (r.vuln_id ? r.vuln_id.replace(/[^A-Za-z0-9._-]/g, "_") : (p.filename || "patch")) + ".patch" }); document.body.append(a); a.click(); a.remove(); URL.revokeObjectURL(u); };
   } catch (e) { body.textContent = "Couldn’t load the patch: " + e.message; }
 }
+/* ---------- "How it works" guide ---------- */
+const FLOW = [
+  { t: "Ticket lands on you", where: "Jira", what: "A vulnerability ticket (TP-…) is assigned to you. Its text names the CVE, the package and the version.",
+    app: "It appears on the To Do tab. The Assigned column shows when it reached you.", do: "Nothing yet. The pipeline works on it." },
+  { t: "Pipeline builds the fix", where: "Pipeline → GitLab + Jira", what: "The pipeline researches the CVE, writes a patch, opens a merge request in GitLab and attaches the patch and its reports to the ticket.",
+    app: "Patch column: Ready (with a View button) or Missing. MR column: the merge request and its state.", do: "Click View to read the patch. Save it to the library if you want it on disk." },
+  { t: "Console reads the reports", where: "This app, on your computer", what: "The app opens the attached reports and works out what happened: the outcome, severity, test results and what is missing. Nothing is sent anywhere.",
+    app: "Outcome and Tests columns. They fill in a few seconds after the table appears.", do: "Read the Outcome chip. It tells you what to do next." },
+  { t: "You review", where: "GitLab merge request", what: "The chip says how careful to be: a green chip means the pipeline is happy, an amber one means evidence is missing or a check failed.",
+    app: "Click the chip for the recommendation, severity, fix version and the failed checks.", do: "Review the MR in GitLab. Only merge if you are satisfied." },
+  { t: "Merge, then done", where: "GitLab + Jira", what: "You merge in GitLab (this app never merges) and the ticket moves to Done.",
+    app: "The MR shows as merged. A reminder appears if an MR is merged but the ticket is still To Do. Done tab: who resolved it, and when.", do: "Close the ticket if it did not move on its own." },
+];
+const OUTCOME_GUIDE = [
+  ["review", "Review & merge", "ok", "The pipeline says the patch is ready and an MR is open.", "Read the MR, then merge it if it looks right. A person always does the final check."],
+  ["careful", "MR open · review carefully", "warn", "An MR exists, but the pipeline says it is not ready: usually no unit or integration proof after the patch, or a security or drop-in check failed.", "Open the chip to see what is missing. Review the diff closely, and ask for a rerun if the evidence matters."],
+  ["nomr", "Patch generated · no MR yet", "warn", "A patch exists but no merge request is linked on the ticket.", "Check whether the pipeline opened an MR. If not, rerun it or open one by hand."],
+  ["noaction", "No action · already fixed", "info", "The version or the distro already contains the fix, so there is nothing to patch.", "Close the ticket with a short note. Do not merge anything."],
+  ["blocked", "Blocked", "bad", "The fix cannot be backported to this version, or a prerequisite is missing.", "Open the chip for the reason. This usually needs a decision, not a merge."],
+  ["failed", "Patching failed", "bad", "The pipeline tried and could not produce a working patch.", "Rerun the pipeline, or hand it to the team that owns it."],
+  ["nofix", "No fix available", "", "No upstream or distro fix exists yet.", "Wait, or note it on the ticket. Check again later."],
+  ["noinsight", "No new insight", "", "The pipeline reran and found nothing new since the last run.", "Nothing changed. Leave it unless something upstream moved."],
+  ["merged", "Merged", "ok", "The MR is already merged.", "Move the ticket to Done if it has not moved already."],
+];
+function guideFlow(box) {
+  let cur = 0;
+  const detail = el("div", { class: "fdetail" }), steps = [];
+  const show = i => {
+    cur = i; steps.forEach((s, k) => s.classList.toggle("on", k === i));
+    const f = FLOW[i];
+    detail.replaceChildren(
+      el("div", { class: "fbox" }, el("h4", { textContent: "What happens" }), el("p", { textContent: f.what })),
+      el("div", { class: "fbox" }, el("h4", { textContent: "Where you see it here" }), el("p", { textContent: f.app })),
+      el("div", { class: "fbox do" }, el("h4", { textContent: "What you do" }), el("p", { textContent: f.do })));
+  };
+  const flow = el("div", { class: "flow", role: "tablist" });
+  FLOW.forEach((f, i) => { const s = el("button", { class: "fstep", type: "button", onclick: () => show(i) }, el("div", { class: "no", textContent: i + 1 }), el("b", { textContent: f.t }), el("span", { class: "where", textContent: f.where })); steps.push(s); flow.append(s); });
+  box.append(el("p", { class: "lead", textContent: "Follow one ticket from the moment it is assigned to you until it is done. Click a step to see what happens there and what to do." }), flow, detail);
+  show(0);
+}
+function guideChips(box) {
+  const rows = data.todo || [], counts = {};
+  for (const r of rows) { const k = outcomeOf(r)?.kind; if (k) counts[k] = (counts[k] || 0) + 1; }
+  box.append(el("p", { class: "lead", textContent: "The Outcome column answers one question: what should I do with this ticket? It combines the pipeline's final report with whether a merge request exists. The numbers on the right are your open tickets right now." }),
+    el("div", { class: "otable" }, ...OUTCOME_GUIDE.map(([k, label, cls, meaning, action]) => el("div", { class: "orow" },
+      el("span", { class: "ochip " + cls, textContent: label }),
+      el("div", { class: "what" }, el("b", { textContent: "Means" }), meaning, el("b", { style: "margin-top:6px", textContent: "You" }), action),
+      el("div", { class: "cnt" }, String(counts[k] || 0), el("small", { textContent: "open" }))))));
+}
+function guideLibrary(box) {
+  box.append(el("p", { class: "lead", textContent: "The patch library keeps patches on your computer in a fixed layout, so Claude or Cursor can use the right one without downloading anything from Jira." }),
+    el("div", { class: "mini" }, el("span", { class: "node", textContent: "View a patch" }), el("span", { class: "arrow", textContent: "→" }), el("span", { class: "node", textContent: "Save to library" }),
+      el("span", { class: "arrow", textContent: "→" }), el("span", { class: "node", textContent: "Copy prompt" }), el("span", { class: "arrow", textContent: "→" }), el("span", { class: "node", textContent: "Paste into Claude / Cursor" })),
+    el("div", { class: "tree" }, `${libRoot || "~/Documents/Patches"}/
+  AGENTS.md, CLAUDE.md          how an AI assistant should use this folder
+  patches.json                  index of everything saved
+  maven/com.google.guava__guava/32.1.2-jre/CVE-2026-1234/
+      CVE-2026-1234.patch       the patch, exactly as attached to Jira
+      info.json                 ticket, MR, checksum, pipeline verdict`),
+    el("div", { class: "gcols" },
+      el("div", { class: "gcard ok" }, el("h5", { textContent: "Ways to save" }), el("ul", {}, el("li", {}, el("b", { textContent: "Save to library" }), " in the patch viewer: one patch"), el("li", {}, el("b", { textContent: "Save patches" }), " in the top bar: every patch in the current view"), el("li", {}, el("b", { textContent: "Copy prompt" }), " saves first if needed, then copies the instruction with the full path"))),
+      el("div", { class: "gcard" }, el("h5", { textContent: "The marks next to View" }), el("ul", {}, el("li", {}, el("b", { textContent: "✓" }), " saved and up to date"), el("li", {}, el("b", { textContent: "↻" }), " Jira has a newer patch than your saved copy: save again"))),
+      el("div", { class: "gcard warn" }, el("h5", { textContent: "What it will not do" }), el("ul", {}, el("li", {}, "Save a ticket with no CVE, package or version"), el("li", {}, "Overwrite another ticket's different patch without asking"), el("li", {}, "Download anything on its own: you decide what is saved")))));
+}
+function guideBehind(box) {
+  box.append(el("p", { class: "lead", textContent: "Everything runs on your computer. The page talks only to a small local server, and that server talks to Jira, GitLab and the distro security sites." }),
+    el("div", { class: "mini" }, el("span", { class: "node", textContent: "Your browser" }), el("span", { class: "arrow", textContent: "⇄" }), el("span", { class: "node", textContent: "Local server (127.0.0.1)" }), el("span", { class: "arrow", textContent: "⇄" }), el("span", { class: "node", textContent: "Jira · GitLab · Alpine · Debian" })),
+    el("div", { class: "gcols" },
+      el("div", { class: "gcard" }, el("h5", { textContent: "What Refresh does" }), el("ul", {}, el("li", {}, el("b", { textContent: "Jira:" }), " searches your tickets, reads comments, attachments and history"), el("li", {}, el("b", { textContent: "GitLab:" }), " looks up the state of each MR (merged ones are remembered)"), el("li", {}, "It only reads. The one thing that writes is ", el("b", { textContent: "Close MR" }), ", and only when you confirm"))),
+      el("div", { class: "gcard" }, el("h5", { textContent: "Why it stays quick" }), el("ul", {}, el("li", {}, "Merged MRs are cached for good, closed ones for an hour, open ones for a minute"), el("li", {}, "Report summaries are cached until the attachment changes"), el("li", {}, "Distro security data is cached for 6 hours"))),
+      el("div", { class: "gcard ok" }, el("h5", { textContent: "Safety" }), el("ul", {}, el("li", {}, "Your tokens never reach the browser"), el("li", {}, "Only localhost can use the server"), el("li", {}, "Text in reports that looks like an API key is blanked"), el("li", {}, "The app never merges a merge request")))));
+}
+const GUIDE_TABS = [["flow", "A ticket's journey", guideFlow], ["chips", "What each chip means", guideChips], ["lib", "Patch library", guideLibrary], ["behind", "Behind the scenes", guideBehind]];
+function closeGuide() { document.querySelector(".overlay.gd")?.remove(); document.removeEventListener("keydown", guideKey); }
+function guideKey(e) { if (e.key === "Escape") closeGuide(); }
+function openGuide(start = "flow") {
+  closeGuide();
+  const body = el("div", { class: "gbody" }), tabs = el("div", { class: "gtabs", role: "tablist" });
+  const go = id => {
+    store.set("guideTab", id);
+    [...tabs.children].forEach(b => b.classList.toggle("on", b.dataset.id === id));
+    body.replaceChildren(); GUIDE_TABS.find(t => t[0] === id)[2](body); body.scrollTop = 0;
+  };
+  for (const [id, label] of GUIDE_TABS) { const b = el("button", { class: "gtab", type: "button", textContent: label, onclick: () => go(id) }); b.dataset.id = id; tabs.append(b); }
+  const modal = el("div", { class: "modal guide", role: "dialog", "aria-label": "How it works" },
+    el("div", { class: "gh" }, el("div", {}, el("h3", { textContent: "How the Ticket Console works" }), el("p", { textContent: "From a Jira ticket to a merged fix, and where this page fits in." })), el("span", { class: "grow" }),
+      el("button", { class: "btn", type: "button", textContent: "Close", onclick: closeGuide })),
+    tabs, body);
+  const ov = el("div", { class: "overlay gd", onclick: e => { if (e.target === ov) closeGuide(); } }, modal);
+  document.body.append(ov); document.addEventListener("keydown", guideKey);
+  go(GUIDE_TABS.some(t => t[0] === start) ? start : "flow");
+}
+$("guide").onclick = () => openGuide();
+
 /* ---------- export to txt ---------- */
 function textTable(headers, rows) {
   const w = headers.map((h, i) => Math.max(h.length, ...rows.map(r => String(r[i]).length)));
