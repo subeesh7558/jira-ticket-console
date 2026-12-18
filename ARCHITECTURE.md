@@ -21,6 +21,7 @@ The browser never sees a token. It asks `app.py`, which calls Jira and GitLab. R
 |---|---|---|
 | `app.py` | HTTP server, routes, building the To Do and Done rows, MR state, caches | all modules below |
 | `get_todo_tickets.py`, `get_done_tickets.py` | Jira search, comments, change history, credentials, parsing a ticket's text. Also command-line scripts. | `requests` |
+| `assignment_log.py` | Pure function: a ticket's change history in, every assignment, unassignment and move out. No network. | nothing |
 | `report_summary.py` | Pure function: the report JSON files in, one small summary out (tests, checks, pipeline outcome). No network. | nothing |
 | `cve_check.py` | "Is this CVE already fixed in that distro release?" from Alpine and Debian data | `requests` |
 | `patch_library.py` | Folder layout, saving, index, lookup, notes for AI assistants. No network. | nothing |
@@ -67,7 +68,7 @@ Every lookup tolerates missing fields. Free-text failure messages are never show
 | `mr_state_cache.json` | MR states | merged forever, closed 1 hour, open 60 seconds |
 | `test_reports_cache.json` | Report summaries | until the attachment changes (and until `report_summary.VERSION` is bumped) |
 | `changelog_cache.json` | Last status change per Done ticket | until the ticket is updated |
-| `assigned_cache.json` | When a ticket was assigned to you | until the ticket is updated |
+| `assignment_cache.json` | Each ticket's assignment history | until the ticket is updated |
 | `cve_sources/` | Alpine and Debian data files | 6 hours |
 
 Deleting any of them is safe. They are rebuilt.

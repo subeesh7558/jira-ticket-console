@@ -60,6 +60,10 @@
   .filters-foot { grid-column:1 / -1; display:flex; align-items:flex-start; justify-content:space-between; gap:16px; padding-top:12px; margin-top:2px; border-top:1px solid var(--line); }
   .clear { appearance:none; border:0; background:transparent; color:var(--muted); font:inherit; cursor:pointer; padding:0 6px; }
   .clear:hover { color:var(--accent); }
+  .filters.collapsed .xf { display:none; }
+  .ffbtns { display:flex; gap:8px; align-items:flex-start; }
+  .filters .clear.more { color:var(--fg); }
+  .filters .clear.more .cnt { display:inline-block; margin-left:6px; min-width:18px; padding:0 6px; border-radius:99px; background:var(--warn-soft); color:var(--warn); font-size:11px; font-weight:700; text-align:center; }
   .legend { font-size:12px; color:var(--muted); flex:1; }
   .legend summary { cursor:pointer; list-style:none; display:inline-flex; align-items:center; gap:6px; color:var(--muted); font-weight:500; user-select:none; }
   .legend summary::-webkit-details-marker { display:none; }
@@ -227,7 +231,22 @@
   .pill.bad { background:var(--bad-soft); color:var(--bad); }
   th.sortable { cursor:pointer; user-select:none; } th.sortable:hover { color:var(--fg); }
   th .arr { margin-left:4px; font-size:10px; color:var(--accent); }
-  .asg { white-space:nowrap; } .asg .when { font-weight:500; } .asg .ago { font-size:12px; color:var(--faint); margin-top:1px; }
+  .asgbtn { appearance:none; border:0; background:transparent; font:inherit; color:inherit; text-align:left; cursor:pointer; padding:3px 6px; margin:-3px -6px; border-radius:8px; display:block; }
+  .asgbtn { white-space:nowrap; }
+  .asgbtn:hover { background:var(--accent-soft); }
+  .asg .by { color:var(--muted); } .asg .by b { color:var(--accent); font-weight:600; }
+  .asg .from { font-size:12px; color:var(--warn); margin-top:1px; }
+  .asg .hc { display:inline-block; margin-top:3px; font-size:10.5px; font-weight:700; padding:0 7px; border-radius:99px; background:color-mix(in srgb, var(--faint) 18%, transparent); color:var(--muted); }
+  .asg .hc.warn { background:var(--warn-soft); color:var(--warn); }
+  .hbox { max-width:760px; }
+  .hlist { list-style:none; margin:0; padding:0 0 0 4px; border-left:2px solid var(--line); }
+  .hlist li { position:relative; padding:0 0 14px 18px; font-size:13.5px; line-height:1.5; }
+  .hlist li:last-child { padding-bottom:0; }
+  .hlist li::before { content:""; position:absolute; left:-7px; top:5px; width:10px; height:10px; border-radius:99px; background:var(--faint); border:2px solid var(--surface); }
+  .hlist li.in::before { background:var(--ok); } .hlist li.out::before { background:var(--warn); }
+  .hlist .t { display:block; font-size:12px; color:var(--faint); }
+  .hlist b { font-weight:600; } .hlist .was { color:var(--faint); }
+  .asg .when { font-weight:500; } .asg .ago { font-size:12px; color:var(--faint); margin-top:1px; }
   .patch-btn { appearance:none; display:inline-flex; align-items:center; gap:6px; white-space:nowrap; font:inherit; font-size:12px; font-weight:600; line-height:1.4; padding:4px 12px 4px 9px; border-radius:99px; cursor:pointer;
     color:var(--accent); background:var(--accent-soft); border:1px solid color-mix(in srgb, var(--accent) 35%, transparent); transition:.15s; }
   .patch-btn:hover { background:color-mix(in srgb, var(--accent) 30%, transparent); color:var(--fg); transform:translateY(-1px); }
@@ -374,25 +393,25 @@
     <div class="field multi"><label for="ver-btn">Version</label>
       <button type="button" class="ms-btn" id="ver-btn" aria-haspopup="listbox" aria-expanded="false"><span id="ver-label">All</span><span class="caret">▾</span></button>
       <div class="ms-menu" id="ver-menu" hidden><input class="ms-search" id="ver-search" type="search" placeholder="Search…" autocomplete="off"><div class="ms-list" id="ver-list" role="listbox" aria-multiselectable="true"></div><div class="ms-foot" id="ver-foot"></div></div></div>
-    <div class="field"><label for="mrf">MR</label><select id="mrf">
+    <div class="xf field"><label for="mrf">MR</label><select id="mrf">
       <option value="">All</option><option value="opened">Open</option><option value="merged">Merged</option><option value="closed">Closed</option><option value="none">No MR</option></select></div>
-    <div class="field" id="patch-f"><label for="patchf">Patch</label><select id="patchf">
+    <div class="xf field" id="patch-f"><label for="patchf">Patch</label><select id="patchf">
       <option value="">All</option><option value="yes">Ready</option><option value="no">Missing</option></select></div>
-    <div class="field multi" id="by-f" hidden><label for="by-btn">Resolved by</label>
+    <div class="xf field multi" id="by-f" hidden><label for="by-btn">Resolved by</label>
       <button type="button" class="ms-btn" id="by-btn" aria-haspopup="listbox" aria-expanded="false"><span id="by-label">All</span><span class="caret">▾</span></button>
       <div class="ms-menu" id="by-menu" hidden><input class="ms-search" id="by-search" type="search" placeholder="Search…" autocomplete="off"><div class="ms-list" id="by-list" role="listbox" aria-multiselectable="true"></div><div class="ms-foot" id="by-foot"></div></div></div>
-    <div class="field" id="attn-f"><label for="attnf">Show</label><select id="attnf">
+    <div class="xf field" id="attn-f"><label for="attnf">Show</label><select id="attnf">
       <option value="">Everything</option><option value="1">Needs attention</option><option value="ready">Ready to merge</option><option value="higher">Higher-version tickets</option><option value="cvefixed">CVE already fixed</option></select></div>
-    <div class="field" id="outf-f"><label for="outf">Outcome</label><select id="outf">
+    <div class="xf field" id="outf-f"><label for="outf">Outcome</label><select id="outf">
       <option value="">All</option><option value="review">Review &amp; merge</option><option value="attention">MR needs care / no MR yet</option><option value="noaction">No action needed</option>
       <option value="stuck">Blocked / failed / no fix</option><option value="none">No final report</option></select></div>
-    <div class="field" id="testf-f"><label for="testf">Tests</label><select id="testf">
+    <div class="xf field" id="testf-f"><label for="testf">Tests</label><select id="testf">
       <option value="">All</option><option value="passed">Passed</option><option value="failed">Failed</option>
       <option value="error">Infra error</option><option value="pending">After-tests not run</option><option value="unknown">No report</option></select></div>
-    <div class="field multi" id="gate-f"><label for="gate-btn">Blocked by</label>
+    <div class="xf field multi" id="gate-f"><label for="gate-btn">Blocked by</label>
       <button type="button" class="ms-btn" id="gate-btn" aria-haspopup="listbox" aria-expanded="false"><span id="gate-label">All</span><span class="caret">▾</span></button>
       <div class="ms-menu" id="gate-menu" hidden><input class="ms-search" id="gate-search" type="search" placeholder="Search…" autocomplete="off"><div class="ms-list" id="gate-list" role="listbox" aria-multiselectable="true"></div><div class="ms-foot" id="gate-foot"></div></div></div>
-    <div class="field multi" id="cause-f"><label for="cause-btn">Could not run because</label>
+    <div class="xf field multi" id="cause-f"><label for="cause-btn">Could not run because</label>
       <button type="button" class="ms-btn" id="cause-btn" aria-haspopup="listbox" aria-expanded="false"><span id="cause-label">All</span><span class="caret">▾</span></button>
       <div class="ms-menu" id="cause-menu" hidden><input class="ms-search" id="cause-search" type="search" placeholder="Search…" autocomplete="off"><div class="ms-list" id="cause-list" role="listbox" aria-multiselectable="true"></div><div class="ms-foot" id="cause-foot"></div></div></div>
     <div class="filters-foot">
@@ -407,7 +426,7 @@
     <span class="lg"><b>Build</b> build</span>
     <span class="lg">⛔ first blocker for auto-merge (+N = more, click to expand)</span>
       </div></details>
-      <button class="clear" id="clear">Clear filters</button>
+      <div class="ffbtns"><button class="clear more" id="morefilters" type="button" aria-expanded="false">More filters</button><button class="clear" id="clear">Clear filters</button></div>
     </div>
   </div>
   <div class="stats" id="stats"></div>
@@ -627,12 +646,38 @@ function ago(iso) {
   if (!(m >= 0)) return "";
   return m < 60 ? m + "m ago" : m < 1440 ? Math.floor(m / 60) + "h ago" : Math.floor(m / 1440) + "d ago";
 }
+const histOpen = new Set();   // ticket keys whose assignment history is open
+const nm = (x, start) => x === "You" ? (start ? "You" : "you") : x;
 function assignedCell(r) {
-  const d = r.assigned_at ? new Date(r.assigned_at) : null;
+  const d = r.assigned_at ? new Date(r.assigned_at) : null, evs = r.assign_events || [];
   if (!d || isNaN(d)) return el("td", {}, el("span", { class: "none", textContent: "—" }));
-  return el("td", { class: "asg", title: d.toLocaleString("en-US") },
+  const by = r.assigned_by, open = histOpen.has(r.key), away = evs.some(e => e.from_me || e.kind === "unassigned" || (e.to_me && e.previous));
+  return el("td", { class: "asg" }, el("button", { class: "asgbtn", type: "button", title: d.toLocaleString("en-US") + "\nClick to " + (open ? "hide" : "see") + " who assigned, unassigned or moved this ticket",
+    onclick: () => { open ? histOpen.delete(r.key) : histOpen.add(r.key); render(); } },
     el("div", { class: "when", textContent: d.toLocaleDateString("en-US", { month: "short", day: "numeric" }) + ", " + d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", hour12: true }) }),
-    el("div", { class: "ago", textContent: ago(r.assigned_at) }));
+    el("div", { class: "ago" }, ago(r.assigned_at), " · ", el("span", { class: "by" }, by ? (by === "You" ? "by you" : el("span", {}, "by ", el("b", { textContent: by }))) : "at creation")),
+    r.assigned_from ? el("div", { class: "from", textContent: (by === "You" ? "took over from " : "was ") + r.assigned_from + (by === "You" ? "" : "’s") }) : null,
+    evs.length > 1 || away ? el("span", { class: "hc" + (away ? " warn" : ""), textContent: evs.length + " change" + (evs.length === 1 ? "" : "s") }) : null));
+}
+function evSentence(e) {
+  const was = e.previous && e.previous !== e.by ? el("span", { class: "was", textContent: ` (was ${nm(e.previous)})` }) : null;
+  if (e.kind === "assigned" && e.by === e.to && e.by !== "Unknown") return el("span", {}, el("b", { textContent: nm(e.by, true) }), " picked it up", was);
+  if (e.kind === "assigned" && e.by_you && e.to_me) return el("span", {}, el("b", { textContent: "You" }), " picked it up", was);
+  if (e.kind === "unassigned") return el("span", {}, el("b", { textContent: nm(e.by, true) }), " unassigned it", was);
+  if (e.kind === "reassigned" && e.by_you && e.to_me) return el("span", {}, el("b", { textContent: "You" }), " took it over from ", el("b", { textContent: nm(e.previous) }));
+  if (e.kind === "reassigned" && e.by === e.to) return el("span", {}, el("b", { textContent: nm(e.by, true) }), " took it over from ", el("b", { textContent: nm(e.previous) }));
+  if (e.kind === "reassigned" && e.by_you && e.from_me) return el("span", {}, el("b", { textContent: "You" }), " handed it to ", el("b", { textContent: nm(e.to) }));
+  if (e.kind === "reassigned") return el("span", {}, el("b", { textContent: nm(e.by, true) }), " moved it from ", el("b", { textContent: nm(e.previous) }), " to ", el("b", { textContent: nm(e.to) }));
+  return el("span", {}, el("b", { textContent: nm(e.by, true) }), " assigned it to ", el("b", { textContent: nm(e.to) }), was);
+}
+function assignDetail(r, cols) {
+  const evs = [...(r.assign_events || [])].reverse();
+  const list = evs.length ? el("ul", { class: "hlist" }, ...evs.map(e => {
+    const d = new Date(e.at);
+    return el("li", { class: e.to_me ? "in" : e.from_me ? "out" : "" }, evSentence(e),
+      el("span", { class: "t", textContent: d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) + ", " + d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", hour12: true }) + " · " + ago(e.at) }));
+  })) : el("p", { class: "treason", textContent: r.assign_ok === false ? "Jira could not be read for this ticket. Press Refresh to try again." : "No assignment change is recorded, so it has had its assignee since the ticket was created." });
+  return el("tr", { class: "tdetail" }, el("td", { colSpan: cols }, el("div", { class: "tbox hbox" }, el("h4", { textContent: "Assignment history · " + r.key }), list)));
 }
 /* ---------- patch library (patches saved to a folder on this computer) ---------- */
 let libRoot = "";
@@ -866,6 +911,7 @@ function renderTodo() {
       testsCell(r),
       ...mrCells(r)));
     const t = testsOf(r);
+    if (histOpen.has(r.key)) body.append(assignDetail(r, 11));
     if (t && expanded.has(r.key)) body.append(testsDetail(r, t));
   }
   const head = [sortTh("Ticket", "ticket", "todo"), sortTh("Assigned", "assigned", "todo"), sortTh("Vulnerability", "vuln", "todo"), sortTh("Ecosystem", "eco", "todo"), sortTh("Package", "pkg", "todo"), sortTh("Version", "ver", "todo"),
@@ -925,6 +971,7 @@ function renderDone() {
     const body = el("tbody");
     groups[d].forEach(r => body.append(el("tr", { id: "dr-" + r.key },
       el("td", {}, link(r.url, r.key, "key"), newPill(r), cveBlock(r)), el("td", {}, ecoBadge(r.ecosystem)), el("td", { class: "pkg", textContent: r.package || "—" }), el("td", { class: "ver mono", textContent: r.version || "—" }),
+      assignedCell(r),
       el("td", {}, who(r.resolved_by)),
       el("td", {}, statusPill(r.status)),
       el("td", { class: "num mono", textContent: new Date(r.done_at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", hour12: true }) }),
@@ -932,10 +979,11 @@ function renderDone() {
       outcomeCell(r),
       testsCell(r),
       ...mrCells(r))));
-    groups[d].forEach(r => { const t = testsOf(r); if (t && expanded.has(r.key)) { const row = testsDetail(r, t, 12); body.querySelector(`#dr-${r.key}`)?.after(row); } });
+    groups[d].forEach(r => { const t = testsOf(r); if (t && expanded.has(r.key)) { const row = testsDetail(r, t, 13); body.querySelector(`#dr-${r.key}`)?.after(row); } });
+    groups[d].forEach(r => { if (histOpen.has(r.key)) body.querySelector(`#dr-${r.key}`)?.after(assignDetail(r, 13)); });
     return el("div", { class: "card" },
       el("div", { class: "card-h day-h" }, el("div", { class: "t" }, rel || d, rel ? el("span", { class: "d", textContent: d }) : null), pill(groups[d].length + " ticket" + (groups[d].length > 1 ? "s" : ""), "plain")),
-      el("div", { class: "scroll" }, el("table", {}, el("thead", {}, el("tr", {}, sortTh("Ticket", "ticket", "done"), sortTh("Ecosystem", "eco", "done"), sortTh("Package", "pkg", "done"), sortTh("Version", "ver", "done"), sortTh("Resolved by", "by", "done"), sortTh("Status", "status", "done"), sortTh("Time", "time", "done"), sortTh("Patch", "patch", "done"), sortTh("Outcome", "outcome", "done"), sortTh("Tests", "tests", "done"), sortTh("MR", "mr", "done"), el("th"))), body)));
+      el("div", { class: "scroll" }, el("table", {}, el("thead", {}, el("tr", {}, sortTh("Ticket", "ticket", "done"), sortTh("Ecosystem", "eco", "done"), sortTh("Package", "pkg", "done"), sortTh("Version", "ver", "done"), sortTh("Assigned", "assigned", "done"), sortTh("Resolved by", "by", "done"), sortTh("Status", "status", "done"), sortTh("Time", "time", "done"), sortTh("Patch", "patch", "done"), sortTh("Outcome", "outcome", "done"), sortTh("Tests", "tests", "done"), sortTh("MR", "mr", "done"), el("th"))), body)));
   });
   const days = Object.keys(groups).sort();
   if (days.length > 1) {   // per-day trend: who closed what
@@ -969,7 +1017,7 @@ function restorePrefs() {
     for (const id of SELECTS) if (p.sel && id in p.sel && [...$(id).options].some(o => o.value === p.sel[id])) $(id).value = p.sel[id];
   } catch (e) {}
 }
-function render() { tab === "todo" ? renderTodo() : renderDone(); savePrefs(); }
+function render() { tab === "todo" ? renderTodo() : renderDone(); applyMore(); savePrefs(); }
 
 const store = { get(k) { try { return JSON.parse(localStorage.getItem("tc:" + k)); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem("tc:" + k, JSON.stringify(v)); } catch (e) {} } };
 function markNew(t) {
@@ -977,6 +1025,20 @@ function markNew(t) {
   if (prev) keys.forEach(k => prev.includes(k) || newKeys.add(k));
   store.set("seen:" + t, keys);
 }
+/* ---------- "More filters": only ecosystem, package and version show until you ask for the rest ---------- */
+let moreOpen = store.get("moreFilters") === true;
+function hiddenFilterCount() {      // filters in the folded part that are doing something
+  return ["mrf", "patchf", "attnf", "testf", "outf"].filter(id => !$(id).closest(".xf").hidden && $(id).value).length
+    + (tab === "done" && bySel.size ? 1 : 0) + (gateSel.size ? 1 : 0) + (causeSel.size ? 1 : 0);
+}
+function applyMore() {
+  $("filters").classList.toggle("collapsed", !moreOpen);
+  const n = hiddenFilterCount(), b = $("morefilters");
+  b.setAttribute("aria-expanded", String(moreOpen));
+  b.replaceChildren(document.createTextNode(moreOpen ? "Fewer filters ▴" : "More filters ▾"), ...(!moreOpen && n ? [el("span", { class: "cnt", title: n + " hidden filter" + (n === 1 ? " is" : "s are") + " applied", textContent: n })] : []));
+}
+$("morefilters").onclick = () => { moreOpen = !moreOpen; store.set("moreFilters", moreOpen); applyMore(); };
+
 async function load(silent) {
   const my = ++reqSeq, t = tab;
   $("refresh").disabled = true; $("refresh").classList.add("spin"); notice("");
@@ -1059,7 +1121,7 @@ async function viewPatch(r) {
 /* ---------- "How it works" guide ---------- */
 const FLOW = [
   { t: "Ticket lands on you", where: "Jira", what: "A vulnerability ticket (TP-…) is assigned to you. Its text names the CVE, the package and the version.",
-    app: "It appears on the To Do tab. The Assigned column shows when it reached you.", do: "Nothing yet. The pipeline works on it." },
+    app: "It appears on the To Do tab. The Assigned column shows when it reached you and who assigned it. Click it for the full history: every assignment, unassignment and move.", do: "If a teammate says they assigned you something, open the Assigned column to see exactly who did what, and when." },
   { t: "Pipeline builds the fix", where: "Pipeline → GitLab + Jira", what: "The pipeline researches the CVE, writes a patch, opens a merge request in GitLab and attaches the patch and its reports to the ticket.",
     app: "Patch column: Ready (with a View button) or Missing. MR column: the merge request and its state.", do: "Click View to read the patch. Save it to the library if you want it on disk." },
   { t: "Console reads the reports", where: "This app, on your computer", what: "The app opens the attached reports and works out what happened: the outcome, severity, test results and what is missing. Nothing is sent anywhere.",

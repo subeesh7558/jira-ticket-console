@@ -27,6 +27,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import requests
 
 import get_done_tickets as done
+import assignment_log
 import cve_check
 import patch_library
 import get_todo_tickets as todo
@@ -389,80 +390,85 @@ def jql_base(project: str) -> list[str]:
 
 
 # ---------------------------------------------------------------------------
-# When a ticket was assigned to you (from its change history)
+# Assignment history: who assigned a ticket, who unassigned it, who moved it (from its change history)
 # ---------------------------------------------------------------------------
 
-ASSIGNED_CACHE_PATH = os.path.join(os.path.dirname(CONFIG_PATH), "assigned_cache.json")
-_assigned_lock = threading.Lock()
+ASSIGN_CACHE_PATH = os.path.join(os.path.dirname(CONFIG_PATH), "assignment_cache.json")
+_assign_lock = threading.Lock()
 
 
-def _load_assigned_cache() -> dict:
+def _load_assign_cache() -> dict:
     try:
-        with open(ASSIGNED_CACHE_PATH) as f:
+        with open(ASSIGN_CACHE_PATH) as f:
             data = json.load(f)
         return data if isinstance(data, dict) else {}
     except (OSError, ValueError):
         return {}
 
 
-def _save_assigned_cache(cache: dict) -> None:
+def _save_assign_cache(cache: dict) -> None:
     try:
-        os.makedirs(os.path.dirname(ASSIGNED_CACHE_PATH), exist_ok=True)
-        tmp = ASSIGNED_CACHE_PATH + ".tmp"
+        os.makedirs(os.path.dirname(ASSIGN_CACHE_PATH), exist_ok=True)
+        tmp = ASSIGN_CACHE_PATH + ".tmp"
         with open(tmp, "w") as f:
             json.dump(cache, f)
         os.chmod(tmp, stat.S_IRUSR | stat.S_IWUSR)
-        os.replace(tmp, ASSIGNED_CACHE_PATH)
+        os.replace(tmp, ASSIGN_CACHE_PATH)
     except OSError:
         pass
 
 
-def latest_assignment_time(histories: list, account_id: str, fallback: str) -> str:
-    """Time of the most recent change that made `account_id` the assignee; the creation time if it was assigned at creation."""
-    best = ""
-    for h in histories if isinstance(histories, list) else []:
-        for item in (h.get("items") or []) if isinstance(h, dict) else []:
-            if isinstance(item, dict) and item.get("field") == "assignee" and item.get("to") == account_id:
-                best = max(best, str(h.get("created") or ""))
-    return best or fallback
-
-
-def assigned_times(jira_url: str, auth: tuple, issues: list[dict]) -> dict[str, str]:
-    """ticket key -> ISO time it was assigned to the current user. Cached on disk, keyed by the ticket's `updated` time."""
+def assignment_history(jira_url: str, auth: tuple, issues: list[dict]) -> dict[str, dict]:
+    """ticket key -> {"events": [...every assignee change, oldest first...], "ok": whether Jira could be read}.
+    Cached on disk per ticket, keyed by the ticket's `updated` time."""
     try:
         me = requests.get(f"{jira_url}/rest/api/3/myself", auth=auth, headers={"Accept": "application/json"}, timeout=30)
         me.raise_for_status()
         account_id = me.json().get("accountId", "")
     except (requests.RequestException, ValueError):
         return {}
-    cache = _load_assigned_cache()
+    cache = _load_assign_cache()
 
     def work(issue: dict):
-        key, f = issue["key"], issue["fields"]
-        updated, created = f.get("updated") or "", f.get("created") or ""
+        key, updated = issue["key"], issue["fields"].get("updated") or ""
         hit = cache.get(key)
         if isinstance(hit, dict) and updated and hit.get("updated") == updated and hit.get("account") == account_id:
-            return key, hit.get("at") or created, False
-        histories, url = [], f"{jira_url}/rest/api/3/issue/{key}/changelog"
-        try:
-            while url:
-                r = requests.get(url, auth=auth, headers={"Accept": "application/json"}, timeout=30)
-                r.raise_for_status()
-                page = r.json()
-                histories.extend(page.get("values", []))
-                url = page.get("nextPage")
-        except (requests.RequestException, ValueError):
-            return key, created, False                       # fall back to when the ticket was created
-        at = latest_assignment_time(histories, account_id, created)
-        with _assigned_lock:
-            cache[key] = {"updated": updated, "account": account_id, "at": at}
-        return key, at, True
+            return key, {"events": hit.get("events") or [], "ok": True}, False
+        for attempt in (1, 2):
+            histories, url = [], f"{jira_url}/rest/api/3/issue/{key}/changelog"
+            try:
+                while url:
+                    r = requests.get(url, auth=auth, headers={"Accept": "application/json"}, timeout=30)
+                    r.raise_for_status()
+                    page = r.json()
+                    histories.extend(page.get("values", []))
+                    url = page.get("nextPage")
+                break
+            except (requests.RequestException, ValueError):
+                if attempt == 2:
+                    stale = hit.get("events") if isinstance(hit, dict) and hit.get("account") == account_id else None
+                    return key, {"events": stale or [], "ok": False}, False
+        events = assignment_log.history(histories, account_id)
+        with _assign_lock:
+            cache[key] = {"updated": updated, "account": account_id, "events": events}
+        return key, {"events": events, "ok": True}, True
 
     with ThreadPoolExecutor(max_workers=10) as ex:
         results = list(ex.map(work, issues))
     if any(fresh for _, _, fresh in results):
-        _save_assigned_cache(cache)
-    return {k: at for k, at, _ in results}
+        _save_assign_cache(cache)
+    return {k: v for k, v, _ in results}
+
+
+def assignment_fields(hist: dict | None, created: str = "") -> dict:
+    """The row fields for one ticket: when and by whom it was last assigned to you, and the whole history."""
+    if hist is None:
+        return {"assigned_at": created, "assigned_by": None, "assigned_from": None, "assign_events": [], "assign_ok": False}
+    events = hist["events"]
+    last = assignment_log.last_assigned_to_me(events)
+    return {"assigned_at": last["at"] if last else created, "assigned_by": last["by"] if last else None,
+            "assigned_from": last["previous"] if last else None,          # who had it just before you (None if it was unassigned)
+            "assign_events": events, "assign_ok": hist["ok"]}
 
 
 def _library_meta(r: dict) -> dict:
@@ -476,7 +482,7 @@ def build_todo(project: str) -> list[dict]:
     attachments: dict[str, dict] = {}
     patches: dict[str, dict] = {}
     issues = todo.get_todo_issues(jira_url, email, token, jql)
-    when = assigned_times(jira_url, (email, token), issues)
+    hist = assignment_history(jira_url, (email, token), issues)
     for issue in issues:
         f = issue["fields"]
         attachments[issue["key"]] = latest_report_attachments(f.get("attachment"))
@@ -497,7 +503,7 @@ def build_todo(project: str) -> list[dict]:
             "patch_att": str((patches.get(issue["key"]) or {}).get("id") or ""),
             "closed_ref": cve_check.referenced_closed_ticket(f.get("description")),
             "mr": todo.extract_mr_link(issue),
-            "assigned_at": when.get(issue["key"], ""),
+            **assignment_fields(hist.get(issue["key"]), f.get("created") or ""),
         })
     rows.sort(key=lambda r: (r["package"].lower(), r["version"], r["vuln_id"].lower(), todo.ticket_sort_key(r["url"])))
     add_mr_states(rows)
@@ -520,7 +526,9 @@ def build_done(project: str, days: int) -> list[dict]:
     rows = []
     attachments: dict[str, dict] = {}
     patches: dict[str, dict] = {}
-    for issue in done.get_done_issues(jira_url, email, token, jql):
+    issues = done.get_done_issues(jira_url, email, token, jql)
+    hist = assignment_history(jira_url, (email, token), issues)
+    for issue in issues:
         raw = done.done_date(issue)
         try:
             when = dt.datetime.fromisoformat(raw.replace("Z", "+00:00")).astimezone()
@@ -549,6 +557,7 @@ def build_done(project: str, days: int) -> list[dict]:
             "version": todo.vulnerable_version(desc),
             "status": (issue["fields"].get("status") or {}).get("name", ""),
             "done_at": when.isoformat(),
+            **assignment_fields(hist.get(issue["key"]), issue["fields"].get("created") or ""),
             "date": str(when.date()),
         })
     rows.sort(key=lambda r: r["done_at"], reverse=True)
